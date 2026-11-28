@@ -26,6 +26,34 @@
   font-display: block;
   src: url('fonts/pixelify-sans-latin-700-normal.woff2') format('woff2');
 }
+/* Pixelify's "5" is round on top and reads like an 8. These tiny fonts hold
+   only a flat-topped 5 drawn on Pixelify's own grid; unicode-range limits
+   them to that one character, and being declared after the faces above,
+   they win for it. Everything else still comes from Pixelify. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('fonts/pixelify-five-400.otf') format('opentype');
+  unicode-range: U+0035;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url('fonts/pixelify-five-500.otf') format('opentype');
+  unicode-range: U+0035;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url('fonts/pixelify-five-700.otf') format('opentype');
+  unicode-range: U+0035;
+}
 @font-face {
   font-family: 'Silkscreen';
   font-style: normal;
@@ -260,6 +288,9 @@ h3 { font-size: 15px; }
   --text: var(--ink-faint);
   cursor: not-allowed;
   transform: none;
+  /* hold the resting shadow too: otherwise hover/press still change it while
+     the face stays put, and the bottom of the button jumps up or down */
+  box-shadow: 0 var(--lift) 0 0 var(--under), 0 var(--lift) 0 3px var(--line);
 }
 .btn:disabled::before,
 .btn.is-disabled::before { transform: none; }

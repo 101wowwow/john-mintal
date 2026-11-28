@@ -1,0 +1,114 @@
+# Builds John Mintal for Mac and Windows on GitHub's own computers.
+#
+#   Push a tag like v1.0.1  -> builds both, then makes a GitHub Release with the files
+#   Actions tab > "Build John Mintal" > Run workflow -> test build, files under the run (no release)
+
+name: Build John Mintal
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # lets the release job create the Release
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            label: apple-silicon   # M1, M2, M3, M4... Macs
+          - arch: x64
+            label: intel           # older Intel Macs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: npm install
+
+      - name: Package the app
+        run: npx electron-forge package --arch=${{ matrix.arch }}
+
+      # Not signed with a paid Apple account, so give it a free "ad-hoc"
+      # signature. Without one, Apple Silicon Macs refuse to open it at all
+      # ("damaged"). With one, people can allow it in System Settings.
+      - name: Sign (ad-hoc) and zip
+        run: |
+          APP="$(ls -d out/*-darwin-${{ matrix.arch }}/*.app | head -n 1)"
+          echo "app: $APP"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --verbose=2 "$APP"
+          mkdir -p dist
+          ditto -c -k --keepParent "$APP" "dist/John-Mintal-mac-${{ matrix.label }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.label }}
+          path: dist/*.zip
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: npm install
+
+      - name: Build installer
+        run: npm run make
+
+      - name: Rename installer
+        run: |
+          mkdir -p dist
+          cp out/make/squirrel.windows/x64/*Setup.exe "dist/John-Mintal-Windows-Setup.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            ## Download
+
+            - **Windows:** `John-Mintal-Windows-Setup.exe`
+            - **Mac (M1/M2/M3/M4):** `John-Mintal-mac-apple-silicon.zip`
+            - **Mac (Intel):** `John-Mintal-mac-intel.zip`
+              (not sure which? Apple menu > About This Mac: "Chip: Apple M..." = Apple Silicon)
+
+            ## Opening on a Mac
+
+            1. Unzip it and drag **John Mintal** into Applications.
+            2. Open it. macOS will say it can't verify the app. Click **Done**.
+            3. Go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway**.
+
+            If it says the app is **damaged**, open Terminal and run:
+            `xattr -cr "/Applications/John Mintal.app"`
+
+            ## Opening on Windows
+
+            Run the Setup. If Windows SmartScreen pops up, click **More info > Run anyway**.
