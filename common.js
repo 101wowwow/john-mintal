@@ -1,0 +1,265 @@
+/* ==========================================================================
+   John Mintal — shared renderer helpers.  Load with <script src="common.js">
+   before any page script. Exposes a single global: window.JM
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  // ── Electron IPC (null when opened in a plain browser) ─────────────────────
+  let ipc = null;
+  try { ipc = require('electron').ipcRenderer; } catch (_) { /* not in Electron */ }
+
+  // ── Dates — always LOCAL calendar days, never UTC ──────────────────────────
+  // toISOString() is UTC, which rolls the date over in the afternoon/evening in
+  // the Americas. Every date key in the app must come from localDate().
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function localDate(d) {
+    d = d || new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+  function parseLocalDate(key) {
+    const [y, m, d] = String(key).split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+  }
+  function daysAgo(n) {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);            // noon avoids DST edge cases
+    d.setDate(d.getDate() - n);
+    return d;
+  }
+  function daysBetween(aKey, bKey) {
+    const a = parseLocalDate(aKey), b = parseLocalDate(bKey);
+    a.setHours(12); b.setHours(12);
+    return Math.round((b - a) / 86400000);
+  }
+  function shortDate(key) {            // "11-24" -> "11/24"
+    const d = parseLocalDate(key);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+
+  // ── localStorage JSON helpers (never throw) ────────────────────────────────
+  function readJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw == null) return fallback;
+      const v = JSON.parse(raw);
+      return v == null ? fallback : v;
+    } catch (_) { return fallback; }
+  }
+  function writeJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (_) { return false; }
+  }
+
+  // ── HTML escaping for anything user-typed that goes into innerHTML ────────
+  const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ESC[c]); }
+
+  // ── Storage keys shared across pages ───────────────────────────────────────
+  const KEYS = {
+    questionnaires: 'dailyQuestionnaireEntries',
+    board:          'scheduleBoard',            // schedule page: buckets, tasks, labels
+    streakCount:    'appStreakCount',
+    streakDate:     'appStreakDate',
+    ownedHats:      'ownedHats',
+    hatRules:       'ownedHatsRulesVersion',  // which unlock rules ownedHats was built with
+    selectedHat:    'selectedHat',
+    playlists:      'musicPlaylists',
+  };
+
+  // ── Hats ───────────────────────────────────────────────────────────────────
+  // Sprites live in img/ (trimmed to their visible pixels). HAT_FIT positions
+  // each hat on each John sprite as percentages of the avatar box, so a hat
+  // stays aligned at any avatar size:
+  //   left/top  = hat's top-left corner, % of avatar width/height
+  //   width     = hat width, % of avatar width
+  //   rotate    = degrees
+  //
+  // Unlock rules, easiest first (this is also the closet's order):
+  //   streak   = daily streak needed (days in a row the app was opened)
+  //   checkins = days with a finished check-in needed (all time, 0 = none)
+  const HATS = [
+    { id: 'hat1', label: 'Sun hat',  src: 'img/hat1.png', streak: 5,  checkins: 0 },
+    { id: 'hat3', label: 'Ball cap', src: 'img/hat3.png', streak: 15, checkins: 5 },
+    { id: 'hat2', label: 'Shiesty',  src: 'img/hat2.png', streak: 30, checkins: 15 },
+  ];
+  // Bump when the rules above change: hats unlocked under older rules are
+  // re-checked once against the new ones (otherwise unlocked hats stay
+  // unlocked even if the streak later breaks).
+  const HAT_RULES_VERSION = 2;
+  // Tuned against screenshots: brim sits on the top of the head, above the
+  // eyes, following the head's tilt. (Derived from head center/radius per
+  // sprite and each hat's crown width + brim line, then checked by eye.)
+  const HAT_FIT = {
+    // img/john-wave.png (418x403): head is the circle at the upper right;
+    // his face is tilted ~30deg; hats lean 14-22deg (the wide sun-hat brim
+    // leans less so it stays off his face) and sit high enough to
+    // clear his eyes (which are near the head's middle)
+    wave: {
+      hat1: { left: 57.3, top: -10,   width: 46.7, rotate: 14 },
+      // hat2 is a shiesty (ski mask): it covers the whole head and its
+      // transparent eye holes are solved to land on John's eyes
+      hat2: { left: 49,   top: -9.9,  width: 41.9, rotate: 24.9 },
+      hat3: { left: 55.7, top: -19.3, width: 42.2, rotate: 22 },
+    },
+    // img/john-bust.png (320x440): head is the circle at the top, centered;
+    // eyes are just above the head's middle, so brims stay above ~25%
+    bust: {
+      hat1: { left: -11.2, top: -19,   width: 130.1, rotate: 0 },
+      hat2: { left: 0.8,   top: -11.8, width: 107.9, rotate: -4.5 },  // shiesty: eye holes on eyes
+      hat3: { left: -13.4, top: -33.9, width: 111.8, rotate: 5 },
+    },
+  };
+  /** The equipped hat's id, or null. A hat that isn't unlocked can't be worn. */
+  function getSelectedHat() {
+    const id = localStorage.getItem(KEYS.selectedHat);
+    if (!HATS.some(h => h.id === id)) return null;
+    const owned = readJSON(KEYS.ownedHats, []);
+    return Array.isArray(owned) && owned.includes(id) ? id : null;
+  }
+  /**
+   * Position a hat <img> over an avatar. The hat element must be absolutely
+   * positioned inside the same position:relative box as the avatar sprite.
+   * @param {HTMLImageElement} hatEl
+   * @param {'wave'|'bust'} kind  which John sprite the hat sits on
+   * @param {string|null} [hatId] defaults to the equipped hat
+   */
+  function applyHat(hatEl, kind, hatId) {
+    if (!hatEl) return;
+    const id = hatId === undefined ? getSelectedHat() : hatId;
+    const hat = HATS.find(h => h.id === id);
+    const fit = hat && HAT_FIT[kind] && HAT_FIT[kind][hat.id];
+    if (!fit) { hatEl.classList.add('hidden'); hatEl.removeAttribute('src'); return; }
+    hatEl.src = hat.src;
+    hatEl.alt = hat.label;
+    Object.assign(hatEl.style, {
+      position: 'absolute',
+      left: fit.left + '%',
+      top: fit.top + '%',
+      width: fit.width + '%',
+      height: 'auto',
+      transform: `rotate(${fit.rotate}deg)`,
+      transformOrigin: '50% 100%',
+      pointerEvents: 'none',
+      imageRendering: 'pixelated',
+    });
+    hatEl.classList.remove('hidden');
+  }
+  /** Re-apply the hat whenever another window changes the selection. */
+  function watchHat(hatEl, kind) {
+    applyHat(hatEl, kind);
+    window.addEventListener('storage', e => { if (e.key === KEYS.selectedHat) applyHat(hatEl, kind); });
+  }
+
+  // ── Daily streak (counted when the app is opened, not when the store is) ──
+  // Returns { count, status } where status is 'first' | 'same-day' | 'up' | 'reset'.
+  function touchStreak() {
+    const today = localDate();
+    const last = localStorage.getItem(KEYS.streakDate);
+    let count = Number(localStorage.getItem(KEYS.streakCount)) || 0;
+    let status;
+    if (!last) { count = 1; status = 'first'; }
+    else {
+      const gap = daysBetween(last, today);
+      if (gap <= 0)      { count = Math.max(1, count); status = 'same-day'; }
+      else if (gap === 1) { count = Math.max(1, count) + 1; status = 'up'; }
+      else               { count = 1; status = 'reset'; }
+    }
+    localStorage.setItem(KEYS.streakCount, String(count));
+    localStorage.setItem(KEYS.streakDate, today);
+    unlockHats();
+    return { count, status };
+  }
+
+  // ── Hat unlocks ────────────────────────────────────────────────────────────
+  /** Current daily streak (as last counted on app open). */
+  function currentStreak() {
+    return Math.max(0, Number(localStorage.getItem(KEYS.streakCount)) || 0);
+  }
+  /** How many different days have a finished check-in (all time). */
+  function checkinDays() {
+    const list = readJSON(KEYS.questionnaires, []);
+    if (!Array.isArray(list)) return 0;
+    return new Set(list.filter(e => e && typeof e.date === 'string' && e.date).map(e => e.date)).size;
+  }
+  /** Does the current progress meet this hat's rules? */
+  function meetsHat(hat, streak = currentStreak(), checkins = checkinDays()) {
+    return streak >= hat.streak && checkins >= hat.checkins;
+  }
+  /**
+   * Add every hat whose rules are met to the owned list (never re-locks).
+   * Call after anything that can move progress: app open, a check-in.
+   * Returns the owned set.
+   */
+  function unlockHats() {
+    let stored = readJSON(KEYS.ownedHats, []);
+    if (!Array.isArray(stored)) stored = [];
+    // rules changed since these were unlocked: start over from current progress
+    if (Number(localStorage.getItem(KEYS.hatRules)) !== HAT_RULES_VERSION) {
+      stored = [];
+      localStorage.setItem(KEYS.hatRules, String(HAT_RULES_VERSION));
+    }
+    const owned = new Set(stored.filter(id => HATS.some(h => h.id === id)));
+    const streak = currentStreak(), checkins = checkinDays();
+    HATS.forEach(h => { if (meetsHat(h, streak, checkins)) owned.add(h.id); });
+    writeJSON(KEYS.ownedHats, [...owned]);
+    return owned;
+  }
+
+  // ── Check-in values: numbers 1-10 now; older entries stored words ─────────
+  const LEGACY_SCALES = {
+    stress:       { 'Very low': 1, 'Low': 3, 'Medium': 5, 'High': 8, 'Very high': 10 },
+    mood:         { 'Very low': 1, 'Low': 3, 'Neutral': 5, 'Good': 8, 'Very good': 10 },
+    sleepQuality: { 'Poor': 2, 'Fair': 4, 'Okay': 6, 'Good': 8, 'Great': 10 },
+  };
+  /** Convert a stored check-in value (number, numeric string or legacy word) to 1-10, or null. */
+  function toScore(field, value) {
+    if (value == null || value === '') return null;
+    const n = Number(value);
+    if (Number.isFinite(n)) return Math.max(0, Math.min(10, n));
+    const scale = LEGACY_SCALES[field];
+    return scale && scale[value] != null ? scale[value] : null;
+  }
+
+  // ── John's dialogue (john-dialogue.txt) ────────────────────────────────────
+  // Plain text: "[section]" lines start a section, every other line is one
+  // thing John can say (random pick if there are several), # = note.
+  let dialogue = null;
+  function loadDialogue() {
+    if (dialogue) return dialogue;
+    dialogue = Object.create(null);
+    let text = '';
+    try {
+      const fs = require('fs');
+      const { fileURLToPath } = require('url');
+      text = fs.readFileSync(fileURLToPath(new URL('john-dialogue.txt', location.href)), 'utf8');
+    } catch (e) { console.warn('[john] could not read john-dialogue.txt:', e.message); }
+    let section = null;
+    for (const raw of text.replace(/^﻿/, '').split(/\r?\n/)) {
+      const ln = raw.trim();
+      if (!ln || ln.startsWith('#')) continue;
+      const head = /^\[([^\]]+)\]$/.exec(ln);
+      if (head) { const k = head[1].trim(); section = dialogue[k] = dialogue[k] || []; continue; }
+      if (section) section.push(ln);
+    }
+    return dialogue;
+  }
+  function pickLine(key) {
+    const list = loadDialogue()[key];
+    if (!list || !list.length) { console.warn(`[john] john-dialogue.txt has no [${key}] lines`); return `[${key}]`; }
+    return list[Math.floor(Math.random() * list.length)];
+  }
+  const fillBlanks = (text, vars, wrap) =>
+    text.replace(/\{([\w-]+)\}/g, (all, k) => (vars && vars[k] != null ? wrap(String(vars[k])) : all));
+  /** One of John's lines from john-dialogue.txt, {blanks} filled in, as plain text. */
+  function line(key, vars) { return fillBlanks(pickLine(key), vars, v => v); }
+  /** Same, as safe HTML with the filled-in values in bold. */
+  function lineHTML(key, vars) { return fillBlanks(esc(pickLine(key)), vars, v => `<b>${esc(v)}</b>`); }
+
+  window.JM = {
+    ipc, localDate, parseLocalDate, daysAgo, daysBetween, shortDate,
+    readJSON, writeJSON, esc, KEYS,
+    HATS, HAT_FIT, getSelectedHat, applyHat, watchHat, touchStreak,
+    currentStreak, checkinDays, meetsHat, unlockHats,
+    toScore, line, lineHTML,
+  };
+})();

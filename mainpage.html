@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>John Mintal</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="frame.js"></script>
+  <link rel="stylesheet" href="mainpage.css" />
+</head>
+<body class="home">
+  <!-- Pixel icons, drawn on small grids and scaled 2x with crisp edges -->
+  <svg class="sprite-defs" aria-hidden="true">
+    <symbol id="i-stats" viewBox="0 0 11 11">
+      <path d="M0 5h3v6H0zM4 0h3v11H4zM8 3h3v8H8z" />
+    </symbol>
+    <symbol id="i-gear" viewBox="0 0 11 11">
+      <path d="M4 0h3v2H4zM1 1h2v1H1zM8 1h2v1H8zM1 2h9v1H1zM2 3h7v1H2zM0 4h4v3H0zM7 4h4v3H7zM2 7h7v1H2zM1 8h9v1H1zM1 9h2v1H1zM8 9h2v1H8zM4 9h3v2H4z" />
+    </symbol>
+    <symbol id="i-checkin" viewBox="0 0 11 11">
+      <path d="M0 0h11v1H0zM0 10h11v1H0zM0 1h1v9H0zM10 1h1v9h-1zM2 5h1v2H2zM3 6h1v2H3zM4 7h1v2H4zM5 6h1v2H5zM6 5h1v2H6zM7 4h1v2H7zM8 3h1v2H8z" />
+    </symbol>
+    <symbol id="i-schedule" viewBox="0 0 11 11">
+      <path d="M2 0h2v2H2zM7 0h2v2H7zM0 2h11v2H0zM0 4h1v7H0zM10 4h1v7h-1zM1 10h9v1H1zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM8 6h1v1H8zM2 8h1v1H2zM4 8h1v1H4zM6 8h1v1H6z" />
+    </symbol>
+    <symbol id="i-music" viewBox="0 0 11 11">
+      <path d="M3 0h8v2H3zM3 2h1v6H3zM10 2h1v5h-1zM1 7h2v1H1zM0 8h4v2H0zM1 10h2v1H1zM8 6h2v1H8zM7 7h4v2H7zM8 9h2v1H8z" />
+    </symbol>
+    <symbol id="i-hat" viewBox="0 0 14 10">
+      <path d="M3 0h8v6H3zM3 7h8v1H3zM0 8h14v2H0z" />
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 9 9">
+      <path d="M2 0h2v9H2zM4 1h1v7H4zM5 2h1v5H5zM6 3h1v3H6zM7 4h1v1H7z" />
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 9 9">
+      <path d="M1 0h3v9H1zM5 0h3v9H5z" />
+    </symbol>
+  </svg>
+
+  <img src="img/logo.png" alt="Mint Condition" class="logo" />
+
+  <a class="btn btn--icon settings-btn" href="settings.html" title="Settings" aria-label="Settings">
+    <svg class="ico"><use href="#i-gear" /></svg>
+  </a>
+
+  <div class="left-col">
+    <p class="bubble"><span id="greeting"></span><svg class="tail" viewBox="0 0 4 6" aria-hidden="true">
+        <rect class="ink" x="0" y="0" width="2" height="1" />
+        <rect class="ink" x="0" y="5" width="2" height="1" />
+        <rect class="paper" x="0" y="1" width="2" height="4" />
+        <rect class="ink" x="2" y="1" width="1" height="1" />
+        <rect class="ink" x="2" y="4" width="1" height="1" />
+        <rect class="paper" x="2" y="2" width="1" height="2" />
+        <rect class="ink" x="3" y="2" width="1" height="2" />
+      </svg></p>
+
+    <div class="now-playing hidden" id="now-playing">
+      <a class="np-info" href="music.html" title="Open music">
+        <span class="label">now playing</span>
+        <span class="np-title" id="np-title"></span>
+        <span class="np-artist" id="np-artist"></span>
+      </a>
+      <button class="btn btn--mint btn--sm np-toggle" id="np-toggle" type="button" title="Play / pause">
+        <svg class="ico ico--sm"><use href="#i-pause" /></svg>
+      </button>
+    </div>
+
+    <a class="btn btn--pink closet-btn" href="store.html" title="John's closet">
+      <svg class="ico ico--wide"><use href="#i-hat" /></svg>
+      <span>john's closet</span>
+    </a>
+  </div>
+
+  <div class="john bob" id="john" title="Poke John">
+    <img src="img/john-wave.png" alt="John" class="john-sprite px" draggable="false" />
+    <img alt="" class="hidden" id="john-hat" draggable="false" />
+  </div>
+
+  <nav class="nav-bar" aria-label="Main menu">
+    <a class="btn nav-btn" href="stats.html">
+      <svg class="ico"><use href="#i-stats" /></svg><span>Stats</span>
+    </a>
+    <a class="btn nav-btn" href="checkin.html">
+      <svg class="ico"><use href="#i-checkin" /></svg><span>Check-in</span>
+    </a>
+    <a class="btn nav-btn" href="schedule.html">
+      <svg class="ico"><use href="#i-schedule" /></svg><span>Schedule</span>
+    </a>
+    <a class="btn nav-btn" href="music.html">
+      <svg class="ico"><use href="#i-music" /></svg><span>Music</span>
+    </a>
+  </nav>
+
+  <script src="common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { ipc } = JM;
+
+      // Streak is counted here, once per app open (store.html only displays it).
+      // John's lines live in john-dialogue.txt ([home.*]).
+      const streak = JM.touchStreak();
+      const SECTION = { first: 'home.first', up: 'home.streak-up', 'same-day': 'home.same-day', reset: 'home.streak-reset' };
+      document.getElementById('greeting').textContent =
+        JM.line(SECTION[streak.status] || 'home.same-day', { streak: streak.count });
+
+      // John + his hat
+      JM.watchHat(document.getElementById('john-hat'), 'wave');
+      document.getElementById('john').addEventListener('click', () => {
+        if (ipc) ipc.send('show-mascot-popup');
+      });
+
+      // Now-playing strip (only while the music player is active)
+      const np = document.getElementById('now-playing');
+      const npTitle = document.getElementById('np-title');
+      const npArtist = document.getElementById('np-artist');
+      const npToggleIcon = document.querySelector('#np-toggle use');
+      function renderMusic(s) {
+        if (!s || !s.active) { np.classList.add('hidden'); return; }
+        np.classList.remove('hidden');
+        npTitle.textContent = s.title || 'loading...';
+        npArtist.textContent = s.artist || '';
+        npToggleIcon.setAttribute('href', s.playing ? '#i-pause' : '#i-play');
+      }
+      if (ipc) {
+        ipc.invoke('music-get-state').then(renderMusic).catch(() => {});
+        ipc.on('music-state', (_e, s) => renderMusic(s));
+        document.getElementById('np-toggle').addEventListener('click', () => {
+          ipc.invoke('music-command', { action: 'toggle' }).then(renderMusic).catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,407 @@
+/* ==========================================================================
+   John Mintal — shared theme
+   Pixel / indie look: bundled pixel fonts, flat colors, hard outlines,
+   two-layer (raised) buttons, no blurry glows. Every page links this file.
+   Pages are laid out for 480 x 480; the medium/large window sizes zoom that.
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('fonts/pixelify-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url('fonts/pixelify-sans-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url('fonts/pixelify-sans-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Silkscreen';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('fonts/silkscreen-latin-400-normal.woff2') format('woff2');
+}
+
+:root {
+  /* palette — pulled from John's own pixel art */
+  --bg:          #d7f0cc;   /* page wash behind the background art */
+  --paper:       #fbfff2;   /* panel fill */
+  --paper-2:     #eef8e2;   /* inset / secondary fill */
+  --ink:         #1d3a28;   /* main text + outlines */
+  --ink-soft:    #4d6e57;   /* secondary text */
+  --ink-faint:   #8aa58f;   /* hints, disabled */
+  --line:        #1d3a28;   /* hard outline */
+  --line-soft:   #b9d8ad;   /* dividers */
+
+  --mint:        #9fe08c;   /* John's outline green — primary button face */
+  --mint-dark:   #4f9c45;   /* primary button under-layer */
+  --mint-pale:   #dff8c9;
+  --pink:        #ff86b8;   /* back-arrow pink — accent */
+  --pink-dark:   #c2477e;
+  --pink-pale:   #ffe0ee;
+  --peach:       #ffc891;
+  --peach-dark:  #d0864a;
+  --sky:         #a8dcff;
+  --sky-dark:    #4f8fc0;
+  --cream-dark:  #b7c9a8;   /* under-layer for paper-colored buttons */
+  --danger:      #e0565b;
+  --danger-dark: #9c2f35;
+
+  /* chart series colors (used by stats.js) */
+  --chart-1:     #4f9c45;
+  --chart-2:     #e0679e;
+  --chart-3:     #4f8fc0;
+  --chart-grid:  #cfe6c4;
+
+  --font:        'Pixelify Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-label:  'Silkscreen', 'Pixelify Sans', monospace;
+
+  --radius:      6px;
+  --radius-sm:   4px;
+  --lift:        5px;       /* height of the button under-layer */
+  --gutter:      16px;
+  --frame:       14px;      /* wood window frame; main.js FRAME must match */
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+}
+
+/* Wood picture frame around every window. main.js makes each window
+   2 x --frame bigger than its layout, so pages keep their exact size inside:
+   the frame is the root's border (img/frame.svg, 9-sliced) and the page
+   (body) fills the space inside it and does the scrolling. The frame is also
+   a handle for dragging the window. The floating John popup opts out with
+   <html class="no-frame">. */
+html:not(.no-frame) {
+  border: var(--frame) solid #5c3417;
+  border-image: url('img/frame.svg') 14 round;
+  background: #5c3417;
+  overflow: hidden;
+  -webkit-app-region: drag;
+}
+html.no-frame { --frame: 0px; }   /* so calc(100vh - 2 * var(--frame)) is right either way */
+/* :where keeps this at plain "body" strength, so pages can still set their
+   own overflow and drag regions */
+:where(html:not(.no-frame)) body {
+  position: fixed;
+  inset: var(--frame);
+  height: auto;
+  overflow-y: auto;
+  -webkit-app-region: no-drag;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--ink);
+  background: var(--bg) url('Background.png') center / cover no-repeat;
+  image-rendering: pixelated;
+  -webkit-font-smoothing: none;
+  overflow-x: hidden;
+}
+
+/* Text should still be smooth-ish at small sizes; only the art is pixelated. */
+p, li, label, input, select, textarea, td, th { -webkit-font-smoothing: antialiased; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+img { display: block; }
+img.px, .px img { image-rendering: pixelated; }
+
+h1, h2, h3 { font-weight: 700; line-height: 1.1; margin: 0; }
+h1 { font-size: 26px; letter-spacing: 0.5px; }
+h2 { font-size: 18px; }
+h3 { font-size: 15px; }
+
+.label {
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.muted { color: var(--ink-soft); }
+.hidden { display: none !important; }
+
+/* --------------------------------------------------------------------------
+   Page layout for the 480 x 480 window (zoomed for bigger sizes)
+   -------------------------------------------------------------------------- */
+
+/* Scrollable page with a sticky top bar holding the back button + title. */
+.page {
+  min-height: 100%;
+  padding: 0 var(--gutter) var(--gutter);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--gutter)) 12px;
+  padding: 10px var(--gutter);
+  background: var(--bg);
+  border-bottom: 3px solid var(--line);
+}
+.topbar h1 { font-size: 22px; flex: 1; min-width: 0; }
+/* The window has no frame: drag it by the top bar. Its controls stay clickable. */
+.topbar { -webkit-app-region: drag; user-select: none; }
+.topbar a, .topbar button, .topbar input, .topbar select, .topbar label { -webkit-app-region: no-drag; }
+.topbar .topbar-extra { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+/* --------------------------------------------------------------------------
+   Panels — flat paper cards with a hard outline and a hard drop shadow
+   -------------------------------------------------------------------------- */
+.panel {
+  background: var(--paper);
+  border: 3px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 4px 4px 0 rgba(29, 58, 40, 0.22);   /* hard offset, no blur */
+  padding: 14px;
+  margin-bottom: 14px;
+}
+.panel > h2 { margin-bottom: 10px; }
+.panel--inset {
+  background: var(--paper-2);
+  border: 2px solid var(--line-soft);
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   Two-layer buttons
+   The face sits on top of a darker under-layer (a hard box-shadow with no
+   blur). Hover lifts the face a little, press pushes it down onto the layer.
+   -------------------------------------------------------------------------- */
+.btn {
+  --face: var(--paper);
+  --under: var(--cream-dark);
+  --text: var(--ink);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 3px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--face);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: 0 var(--lift) 0 0 var(--under), 0 var(--lift) 0 3px var(--line);
+  transform: translateY(0);
+  transition: transform 80ms steps(2, end), box-shadow 80ms steps(2, end);
+  margin-bottom: calc(var(--lift) + 3px);  /* reserve room for the under-layer */
+  isolation: isolate;                      /* keeps the hit area below inside the button */
+}
+.btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 calc(var(--lift) + 2px) 0 0 var(--under), 0 calc(var(--lift) + 2px) 0 3px var(--line);
+}
+.btn:active,
+.btn.is-pressed {
+  transform: translateY(var(--lift));
+  box-shadow: 0 0 0 0 var(--under), 0 0 0 3px var(--line);
+}
+/* Hit area. The face moves up on hover and down on press, and the box moves
+   with it, so a press near the top edge used to slide out from under the
+   cursor before release (no click), and the dark under-layer was never
+   clickable (on drag-to-move areas it grabbed the window instead). This
+   layer covers face + under-layer and moves opposite to the face, so it
+   stays still on screen whatever state the button is in. */
+.btn::before {
+  content: '';
+  position: absolute;
+  z-index: -1;                             /* under the label/icon, over nothing else */
+  left: -3px;                              /* = border box sides */
+  right: -3px;
+  top: -5px;                               /* border + the 2px hover lift */
+  bottom: calc(-6px - var(--lift));        /* border + under-layer + its outline */
+  -webkit-app-region: no-drag;
+  transition: transform 80ms steps(2, end);
+}
+.btn:hover::before { transform: translateY(2px); }
+.btn:active::before,
+.btn.is-pressed::before { transform: translateY(calc(-1 * var(--lift))); }
+.btn:focus-visible {
+  outline: 3px dashed var(--pink-dark);
+  outline-offset: 4px;
+}
+.btn:disabled,
+.btn.is-disabled {
+  --face: var(--paper-2);
+  --under: var(--line-soft);
+  --text: var(--ink-faint);
+  cursor: not-allowed;
+  transform: none;
+}
+.btn:disabled::before,
+.btn.is-disabled::before { transform: none; }
+
+.btn--mint   { --face: var(--mint);  --under: var(--mint-dark); }
+.btn--pink   { --face: var(--pink);  --under: var(--pink-dark); }
+.btn--peach  { --face: var(--peach); --under: var(--peach-dark); }
+.btn--sky    { --face: var(--sky);   --under: var(--sky-dark); }
+.btn--danger { --face: var(--danger); --under: var(--danger-dark); --text: #fff; }
+.btn--sm     { min-height: 32px; padding: 6px 10px; font-size: 13px; --lift: 4px; }
+.btn--icon   { padding: 0; width: 44px; min-height: 44px; }
+.btn--block  { display: flex; width: 100%; }
+.btn.is-selected { --face: var(--mint); --under: var(--mint-dark); }
+
+/* Back button: same two-layer construction, holds the trimmed arrow sprite.
+   Markup: <a class="btn btn--icon back-btn" href="mainpage.html"><img src="img/arrow.png" alt="Back"></a> */
+.back-btn {
+  flex: 0 0 auto;
+  margin-bottom: 0;          /* lives in the topbar; the topbar has room */
+}
+.back-btn img {
+  width: 28px;
+  height: auto;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Forms
+   -------------------------------------------------------------------------- */
+.field { display: grid; gap: 6px; margin-bottom: 12px; }
+.field > label, .field > .label { font-weight: 700; }
+
+input[type="text"], input[type="number"], input[type="url"], input[type="search"],
+select, textarea {
+  width: 100%;
+  padding: 8px 10px;
+  background: #fff;
+  border: 3px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: 15px;
+  box-shadow: inset 0 3px 0 var(--paper-2);
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--pink-dark);
+  box-shadow: inset 0 3px 0 var(--pink-pale);
+}
+textarea { resize: vertical; min-height: 72px; }
+
+/* Pixel-art range slider (used for check-in ratings and volume) */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 10px;
+  background: var(--paper-2);
+  border: 3px solid var(--line);
+  border-radius: 2px;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 22px;
+  margin-top: -9px;
+  background: var(--pink);
+  border: 3px solid var(--line);
+  border-radius: 2px;
+  box-shadow: 0 3px 0 var(--pink-dark);
+}
+
+/* --------------------------------------------------------------------------
+   Small bits
+   -------------------------------------------------------------------------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mint-pale);
+  font-family: var(--font-label);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+.chip--pink  { background: var(--pink-pale); }
+.chip--peach { background: #ffe7cc; }
+.chip--locked { background: var(--paper-2); color: var(--ink-faint); }
+
+.row { display: flex; gap: 10px; align-items: center; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stack > * + * { margin-top: 10px; }
+
+/* Pixel meter: stepped fill inside a hard outline */
+.meter {
+  height: 18px;
+  border: 3px solid var(--line);
+  border-radius: 2px;
+  background: var(--paper-2);
+  overflow: hidden;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--mint);
+  /* chunky 8px stripes so the fill reads as blocks, not a smooth gradient */
+  background-image: repeating-linear-gradient(90deg, transparent 0 6px, rgba(0,0,0,0.12) 6px 8px);
+  transition: width 400ms steps(10, end);
+}
+
+/* Toast/notice line */
+.notice {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mint-pale);
+  font-weight: 700;
+}
+
+/* Scrollbars: chunky and flat */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--paper-2); border-left: 3px solid var(--line); }
+::-webkit-scrollbar-thumb { background: var(--mint); border: 3px solid var(--line); }
+::-webkit-scrollbar-corner { background: var(--paper-2); }
+
+/* Gentle idle bob for John — stepped, so it feels like sprite animation */
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+.bob { animation: bob 1.6s steps(4, end) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bob { animation: none; }
+  .btn, .meter > span { transition: none; }
+}

@@ -1,0 +1,253 @@
+# ============================================================================
+#  JOHN'S DIALOGUE
+#  Everything John says, in one place. Edit freely, then reopen the page (or
+#  restart the app) to see it.
+#
+#  How this file works:
+#   - [section.name]  starts a section. Don't rename these: the app looks
+#                     them up by name.
+#   - Each line under it is one thing John can say. If a section has more
+#     than one line, John picks one at random each time.
+#   - {words} in curly brackets get filled in by the app (the notes above
+#     each section say which ones it has). Keep them spelled the same.
+#   - Lines starting with # are notes, and blank lines are ignored.
+#   - Want John to say nothing new? Keep at least one line per section.
+# ============================================================================
+
+
+# ── HOME SCREEN ─────────────────────────────────────────────────────────────
+# John's speech bubble on the home screen, picked when the app opens.
+# {streak} = how many days in a row the app has been opened.
+
+# the very first time the app is ever opened
+[home.first]
+yo!! i'm john mintal. we're besties now, no cap :D
+
+# first open of a new day, streak still going
+[home.streak-up]
+day {streak}! you came back fr fr :D
+{streak} days in a row!! proud of you kiddo
+Let's friggin go {streak} days >:3
+
+# opened again on the same day
+[home.same-day]
+oh hey, you again?? ur lowkey obsessed :O
+drink some water pls :D
+take it easy today ok? no grindset pls
+day {streak} streak. nice bro
+
+# came back after missing a day (the streak starts over)
+[home.streak-reset]
+you left me on read for DAYS... fresh start? :)
+THE GOAT'S BACK???
+Oh my god it's been so long ;)
+
+# ── POP-UP JOHN ─────────────────────────────────────────────────────────────
+# The little John that pops up in the corner of your screen.
+
+# before any screen time has been counted today
+[popup.no-screen-time]
+hey! it's me, john mintal. what about a little break?
+roll your shoulders. blink a few times. gooooooddddd
+posture check!! shoulders back, straighten back, something like that
+drink some water pls. for me pwease
+
+# screen time today. {total} = all screen time, {work} = the work part.
+# (the times show up in bold pink)
+[popup.screen-time-with-work]
+you've been on the computer {total} today ({work} work time :O)
+
+# same, for when none of it was work
+[popup.screen-time]
+you've been on the computer {total} today. lazy bum AHEM bum... JKJK CHILLLL
+
+# added after the screen-time line
+[popup.sign-off]
+stretch break? Do some lunges or smth or like 5 pushups lol 
+go look at a tree for a sec. if ur in a desert.... then idk look at the sand 
+drink some water? i'll go get some too :>
+you're doing great, now rest! (maybe dont nap for 3 hours tho) 
+
+
+# ── CHECK-IN PAGE ───────────────────────────────────────────────────────────
+
+# speech bubble before today's check-in (two lines: big, then small)
+[checkin.hello]
+What's up it's me, John Mintal. I'm here to make sure that you are doing alright :D
+
+[checkin.hello-small]
+imma need you to fill this out for me pretty please :O
+
+# speech bubble once today's check-in is done
+[checkin.done]
+you already checked in today, nice!! :D
+
+[checkin.done-small]
+i kept your answers below. change anything you want and i'll update it.
+
+# after pressing save
+[checkin.saved]
+saved! thank you for checking in :D
+
+[checkin.updated]
+updated! thanks for keeping me posted :)
+
+# a question was skipped. {missing} = which ones (e.g. "mood, sleep")
+[checkin.missing]
+oops, pick a number for {missing} first!
+
+[checkin.save-failed]
+uh oh, i couldn't save that. try again?
+
+# tip under the form, based on the stress answer (1-10)
+# stress 9-10
+[checkin.stress-very-high]
+john says: your stress is super high right now. please talk to someone you trust, like a close friend, about how you're feeling. you don't have to carry it alone.
+
+# stress 7-8
+[checkin.stress-high]
+john says: stress is pretty high today. try writing a short journal entry or going on a little walk to calm your brain down.
+
+# stress 5-6 (1-4 shows no tip)
+[checkin.stress-medium]
+john says: stress is above 40%. let's take three slow, deep breaths together... in... and out. focus on nice steady breathing.
+
+
+# ── JOHN'S CLOSET ───────────────────────────────────────────────────────────
+
+# speech bubble when the closet opens
+[closet.hello]
+pick a fit for me. make me look bussin :)
+
+# ...or this, if no hats are unlocked yet
+[closet.no-hats-yet]
+no drip yet... open me tomorrow and i'll have something :O
+
+# after putting something on
+[closet.wear.none]
+in the flesh... heh....
+
+[closet.wear.hat1]
+the sun hat!! I mean im bald so like thanks for protecting my head ig
+
+[closet.wear.hat2]
+the shiesty. is john a YN?!?! 
+
+[closet.wear.hat3]
+yo i wish i could skate. then i could wear this backwards lmao
+
+# under the streak: what's left for the next hat. {hat} = hat name,
+# {days} = e.g. "1 more day" / "3 more days",
+# {checkins} = e.g. "1 more check-in" / "4 more check-ins"
+# ...when only streak days are left
+[closet.next-hat]
+{days} until the {hat}. keep showing up, the drip is loading
+
+# ...when only check-ins are left
+[closet.next-hat-checkins]
+{checkins} until the {hat}. do ur check-ins bestie
+
+# ...when both are left
+[closet.next-hat-both]
+{days} + {checkins} until the {hat}. lock in
+
+[closet.all-hats]
+every hat unlocked. ur aura is actually insane omg
+
+
+# hat info (the blue "i" button on each hat): what the hat is
+[closet.info.hat1]
+a big floppy pink sun hat with a lil orange flower on it. keeps the sun off john's bald head fr
+
+[closet.info.hat2]
+a black ski mask with eye holes. stealth mode: ON. nobody's catching john lacking
+
+[closet.info.hat3]
+a minty fresh ball cap. sporty, clean, certified skater energy (he cannot skate)
+
+# hat info: how to get it (shown in italics under the description).
+# The numbers themselves are set in common.js (HATS).
+# {days} = streak the hat needs, {checkins} = check-ins it needs
+[closet.unlock]
+how to get it: reach a {days}-day streak by opening the app every day
+
+[closet.unlock-with-checkins]
+how to get it: reach a {days}-day streak by opening the app every day, and finish {checkins} daily check-ins
+
+# hat info, only while it's locked: where you're at right now.
+# {streak} = current streak, {checkins} = e.g. "1 check-in" / "3 check-ins"
+[closet.progress]
+so far: {streak}-day streak
+
+[closet.progress-with-checkins]
+so far: {streak}-day streak and {checkins}
+
+
+# ── STATS PAGE ──────────────────────────────────────────────────────────────
+# John's line next to the burnout score.
+
+# still loading
+[stats.thinking]
+hold up, john is crunching the numbers...
+
+# no check-in yet, screen time looks fine
+[stats.no-checkin-chill]
+screen time looking chill so far, W. do a check-in tho so i know how ur actually feeling?
+
+# no check-in yet, lots of screen time
+[stats.no-checkin-busy]
+bro you've been locked in on the computer ALL day... do a check-in so i know how ur actually feeling?
+
+# burnout score 70+
+[stats.high]
+uh oh... ur lowkey cooked. take a real break today, pretty please :O
+
+# burnout score 40-69
+[stats.mid]
+hmm, ur getting a little crispy. stretch or grab some water, no cap
+
+# burnout score under 40
+[stats.low]
+ur doing so good!! main character energy fr, i'm proud of u :D
+
+# no check-ins and no screen time at all yet
+[stats.no-data]
+no data yet! do a check-in and let me watch ur screen time for a bit, then i'll tell you if ur cooked or not :O
+
+
+# ── MUSIC PAGE ──────────────────────────────────────────────────────────────
+
+# next to little John when there are no playlists
+[music.no-playlists]
+no playlists yet... paste one down there and i'll guard it with my life fr
+
+# {name} = the playlist's name
+[music.saved]
+saved "{name}"! certified banger. press play when ur ready
+
+[music.removed]
+bye bye "{name}" o7
+
+[music.already-saved]
+you already saved that one, silly :P we been had it
+
+[music.too-many]
+that's a LOT of playlists bro. delete one first, we're not hoarding
+
+# "import from accounts" button. {count} = e.g. "1 playlist" / "12 playlists"
+[music.importing]
+hold up, grabbing ur playlists... (this can take like 30 sec)
+
+[music.imported]
+imported {count}! hit play on the one ur feeling
+
+[music.import-nothing-new]
+no new playlists, u already got them all
+
+# pressed import without any account connected
+[music.import-none]
+connect youtube music, soundcloud or spotify in settings first, then i can grab ur playlists
+
+# pressed play with no playlists saved
+[music.nothing-to-play]
+add a playlist first and i'll spin it for you! the aux is all yours

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stats</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="frame.js"></script>
+  <style>
+    /* Pixelify Sans swaps "fi" for a ligature that reads like a capital A at
+       this size ("conAdence"). Form controls reset font-variant via the UA
+       `font` shorthand, so they're listed explicitly. */
+    body, button, input, select, textarea { font-variant-ligatures: none; }
+
+    /* ── burnout panel ─────────────────────────────────────────── */
+    .risk { display: flex; gap: 12px; align-items: flex-end; }
+    .risk-main { flex: 1; min-width: 0; }
+    .risk-num { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 8px; }
+    .risk-num strong { font-size: 52px; line-height: 0.9; font-weight: 700; }
+    .risk-num .label { font-size: 12px; }
+    .risk-num .chip { margin-left: auto; align-self: center; }
+    .meter--risk > span { background-color: var(--mint); }
+    .meter--risk.lvl-mid > span { background-color: var(--peach); }
+    .meter--risk.lvl-high > span { background-color: var(--danger); }
+    .john-line { margin: 10px 0 0; font-weight: 500; }
+    .reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .risk-src { margin-top: 10px; display: block; }
+    .risk-cta { margin-top: 10px; }
+
+    .avatar { position: relative; flex: 0 0 auto; width: 70px; margin: 14px 2px 0 0; }
+    .avatar img.john { width: 100%; height: auto; }
+
+    .empty-box { text-align: center; padding: 6px 0 2px; }
+    .empty-box p { margin: 0 0 12px; }
+
+    /* ── today panel ───────────────────────────────────────────── */
+    .bar-row { margin-bottom: 12px; }
+    .bar-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+    .bar-row-head b { font-size: 15px; }
+    .meter--work > span   { background-color: var(--chart-1); }
+    .meter--casual > span { background-color: var(--chart-2); }
+    .meter.is-over > span { background-color: var(--danger); }
+
+    .apps { list-style: none; margin: 4px 0 0; padding: 0; border-top: 2px solid var(--line-soft); }
+    .apps li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 2px solid var(--line-soft); }
+    .apps .app-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .apps .app-hrs { flex: 0 0 auto; font-weight: 700; min-width: 56px; text-align: right; }
+    .apps .chip { flex: 0 0 auto; }
+
+    /* ── range strip + toggles ─────────────────────────────────── */
+    .range { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 2px; }
+    .range > .label { margin-right: auto; color: var(--ink); }
+    .toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+    .toggles .btn { margin-bottom: 8px; }
+    .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+
+    /* ── charts ────────────────────────────────────────────────── */
+    .chart-box {
+      position: relative;
+      height: 190px;
+      margin-top: 2px;
+      border: 2px solid var(--line-soft);
+      border-radius: var(--radius-sm);
+      background: #fff;
+      padding: 6px 4px 2px 0;
+    }
+    .chart-box canvas { display: block; }
+    /* Empty-state overlay. stats.js pins it to the chart's plot area (inside
+       the axes) after each update; the inset here is only the pre-layout
+       fallback, sized to clear the tick labels + axis titles. */
+    .chart-empty {
+      position: absolute;
+      inset: 6px 4px 34px 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--ink-soft);
+      pointer-events: none;
+    }
+    .chart-empty span {
+      max-width: 100%;
+      background: var(--paper);
+      border: 2px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 5px 8px;
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 8px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); }
+    .legend i.dash { width: 18px; height: 0; border: 0; border-top: 3px dashed var(--ink); }
+    .chart-note { margin: 8px 0 0; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
+      <h1>stats</h1>
+    </header>
+
+    <!-- Burnout risk -->
+    <section class="panel" id="risk-panel" aria-live="polite">
+      <span class="label">burnout risk</span>
+      <div id="risk-content" class="risk">
+        <div class="risk-main">
+          <div class="risk-num">
+            <strong id="risk-score">--</strong><span class="label">/ 100</span>
+            <span class="chip" id="risk-level">...</span>
+          </div>
+          <div class="meter meter--risk" id="risk-meter"><span id="risk-fill"></span></div>
+          <p class="john-line" id="risk-line"></p><!-- john-dialogue.txt [stats.*] -->
+        </div>
+        <div class="avatar" aria-hidden="true">
+          <img class="john px" src="img/john-bust.png" alt="">
+          <img class="hat hidden" id="risk-hat" alt="">
+        </div>
+      </div>
+      <div class="reasons" id="risk-reasons"></div>
+      <span class="label risk-src" id="risk-src"></span>
+      <a class="btn btn--pink btn--sm risk-cta hidden" id="risk-cta" href="checkin.html">do a check-in</a>
+      <div id="risk-empty" class="empty-box hidden">
+        <p id="risk-empty-text"></p>
+        <a class="btn btn--pink btn--sm" href="checkin.html">do a check-in</a>
+      </div>
+    </section>
+
+    <!-- Today -->
+    <section class="panel" id="today-panel">
+      <div class="panel-head"><h2>today</h2><span class="label" id="today-total"></span></div>
+      <div id="today-body"></div>
+    </section>
+
+    <!-- Range -->
+    <div class="range">
+      <span class="label">show last</span>
+      <div class="toggles" id="range-toggles" role="group" aria-label="Range">
+        <button class="btn btn--sm" data-range="7">7 days</button>
+        <button class="btn btn--sm" data-range="14">14 days</button>
+        <button class="btn btn--sm" data-range="30">30 days</button>
+      </div>
+    </div>
+
+    <!-- Chart 1: check-in trends -->
+    <section class="panel">
+      <h2>check-in trends</h2>
+      <div class="toggles" id="metric-toggles" role="group" aria-label="Metric" style="margin-top:10px">
+        <button class="btn btn--sm" data-metric="mood">mood</button>
+        <button class="btn btn--sm" data-metric="stress">stress</button>
+        <button class="btn btn--sm" data-metric="sleep">sleep</button>
+        <button class="btn btn--sm" data-metric="confidence">confidence</button>
+      </div>
+      <div class="chart-box">
+        <canvas id="trend-chart" aria-label="Check-in trend chart" role="img"></canvas>
+        <div class="chart-empty hidden" id="trend-empty"><span>no check-ins in this range yet</span></div>
+      </div>
+      <p class="chart-note muted" id="trend-note"></p>
+    </section>
+
+    <!-- Chart 2: screen time -->
+    <section class="panel">
+      <h2 style="margin-bottom:10px">screen time</h2>
+      <div class="legend label">
+        <span><i style="background:var(--chart-1)"></i>work</span>
+        <span><i style="background:var(--chart-2)"></i>casual</span>
+        <span><i class="dash"></i>work goal</span>
+      </div>
+      <div class="chart-box">
+        <canvas id="screen-chart" aria-label="Screen time chart" role="img"></canvas>
+        <div class="chart-empty hidden" id="screen-empty"><span>no tracking data yet</span></div>
+      </div>
+      <p class="chart-note muted">empty days = john wasn't watching that day.</p>
+    </section>
+
+    <!-- Chart 3: correlation -->
+    <section class="panel">
+      <h2>does screen time affect you?</h2>
+      <div class="toggles" id="x-toggles" role="group" aria-label="Screen time type" style="margin-top:10px">
+        <button class="btn btn--sm" data-x="total">all screen</button>
+        <button class="btn btn--sm" data-x="work">work</button>
+        <button class="btn btn--sm" data-x="casual">casual</button>
+      </div>
+      <div class="chart-box">
+        <canvas id="scatter-chart" aria-label="Screen time versus check-in scatter chart" role="img"></canvas>
+        <div class="chart-empty hidden" id="scatter-empty"><span id="scatter-empty-text">need a few more days!</span></div>
+      </div>
+      <p class="chart-note muted" id="scatter-note"></p>
+    </section>
+  </div>
+
+  <script src="vendor/chart.umd.js"></script>
+  <script src="common.js"></script>
+  <script src="stats.js"></script>
+</body>
+</html>

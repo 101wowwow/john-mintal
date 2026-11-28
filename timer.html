@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'" />
+  <title>Task timer</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="frame.js"></script>
+  <style>
+    /* Laid out for 320 x 400 (zoomed with the main window's size setting). */
+    html { overflow: hidden; }
+    body.timer-page {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;            /* size: theme.css fits the body inside the wood frame */
+      font-variant-ligatures: none;
+    }
+    .sprite-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .ico { display: block; width: 14px; height: 14px; flex: 0 0 auto; fill: currentColor; shape-rendering: crispEdges; }
+    .ico--xs { width: 10px; height: 10px; }
+
+    /* frameless window: drag it by this bar */
+    .tbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px 7px 14px;
+      background: var(--bg);
+      border-bottom: 3px solid var(--line);
+      -webkit-app-region: drag;
+      user-select: none;
+    }
+    .tbar .label { flex: 1; }
+    .tbar button { -webkit-app-region: no-drag; }
+    .close-btn {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 2px solid transparent;
+      border-radius: 3px;
+      background: none;
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+    .close-btn:hover { border-color: var(--line); background: var(--paper); color: var(--ink); }
+
+    main {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px 4px;
+    }
+    #task-title {
+      font-size: 20px;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .desc {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: 84px;
+      margin: 0;
+      padding: 8px 10px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.35;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      -webkit-font-smoothing: antialiased;
+    }
+    .desc.is-empty { color: var(--ink-faint); }
+
+    /* the big timer */
+    .clock {
+      position: relative;
+      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin: 0;
+      padding: 12px 8px;
+    }
+    #time {
+      font-family: var(--font-label);   /* Pixelify draws 5 like an S */
+      font-size: 50px;
+      line-height: 1;
+      letter-spacing: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+    #time.is-long { font-size: 40px; }
+    .clock-sub { display: flex; align-items: center; gap: 8px; }
+    /* reset: small corner button, tap twice */
+    .reset-btn {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px 2px 5px;
+      border: 2px solid var(--line);
+      border-radius: 3px;
+      background: var(--paper-2);
+      box-shadow: 0 2px 0 var(--cream-dark);
+      color: var(--ink);
+      font-family: var(--font-label);
+      font-size: 9px;
+      line-height: 1.3;
+      cursor: pointer;
+    }
+    .reset-btn:hover { background: var(--mint-pale); }
+    .reset-btn:active { transform: translateY(2px); box-shadow: none; }
+    /* steady hit area: covers the under-layer and cancels the press shift */
+    .reset-btn { isolation: isolate; }
+    .reset-btn::before { content: ''; position: absolute; z-index: -1; inset: -2px -2px -4px; }
+    .reset-btn:active::before { transform: translateY(-2px); }
+    .reset-btn:focus-visible { outline: 3px dashed var(--pink-dark); outline-offset: 2px; }
+    .reset-btn.is-armed { background: var(--danger); border-color: var(--danger-dark); box-shadow: 0 2px 0 var(--danger-dark); color: #fff; }
+    .chip--paused { background: var(--peach); }
+    .total { font-family: var(--font-label); font-size: 10px; color: var(--ink-soft); }
+    body.is-paused #time { animation: blink 1s steps(1, end) infinite; color: var(--ink-soft); }
+    @keyframes blink { 50% { opacity: 0.35; } }
+
+    .actions {
+      flex: 0 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 2px 3px 0;
+    }
+    .actions .btn { gap: 6px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      body.is-paused #time { animation: none; }
+    }
+  </style>
+</head>
+<body class="timer-page">
+  <svg class="sprite-defs" aria-hidden="true">
+    <symbol id="i-x" viewBox="0 0 8 8">
+      <path d="M0 0h2v1H0zM6 0h2v1H6zM1 1h2v1H1zM5 1h2v1H5zM2 2h4v1H2zM3 3h2v2H3zM2 5h4v1H2zM1 6h2v1H1zM5 6h2v1H5zM0 7h2v1H0zM6 7h2v1H6z" />
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 9 9">
+      <path d="M2 0h2v9H2zM4 1h1v7H4zM5 2h1v5H5zM6 3h1v3H6zM7 4h1v1H7z" />
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 9 9">
+      <path d="M1 0h3v9H1zM5 0h3v9H5z" />
+    </symbol>
+    <symbol id="i-reset" viewBox="0 0 7 7">
+      <path d="M0 0h1v3H0zM1 1h1v2H1zM2 2h1v1H2zM2 0h3v1H2zM5 1h1v1H5zM6 2h1v3H6zM0 4h1v1H0zM1 5h1v1H1zM5 5h1v1H5zM2 6h3v1H2z" />
+    </symbol>
+    <symbol id="i-stop" viewBox="0 0 9 9">
+      <path d="M1 1h7v7H1z" />
+    </symbol>
+  </svg>
+
+  <header class="tbar">
+    <span class="label">task timer</span>
+    <button type="button" class="close-btn" id="close" title="Close (your time is saved)" aria-label="Close">
+      <svg class="ico ico--xs"><use href="#i-x" /></svg>
+    </button>
+  </header>
+
+  <main>
+    <h1 id="task-title">...</h1>
+    <p class="panel panel--inset desc" id="task-desc"></p>
+
+    <section class="panel clock" aria-label="Timer">
+      <button type="button" class="reset-btn" id="reset" title="Reset this timer to 0 (tap twice)">
+        <svg class="ico ico--xs"><use href="#i-reset" /></svg><span>reset</span>
+      </button>
+      <div id="time" role="timer" aria-live="off">00:00</div>
+      <div class="clock-sub">
+        <span class="chip" id="state">running</span>
+        <span class="total" id="total"></span>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button type="button" class="btn btn--peach" id="pause">
+        <svg class="ico"><use href="#i-pause" /></svg><span>pause</span>
+      </button>
+      <button type="button" class="btn btn--pink" id="end">
+        <svg class="ico"><use href="#i-stop" /></svg><span>end task</span>
+      </button>
+    </div>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="timer.js"></script>
+</body>
+</html>

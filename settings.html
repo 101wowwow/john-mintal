@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="frame.js"></script>
+  <style>
+    body { font-variant-ligatures: none; }   /* Pixelify's "fi" ligature reads like an A */
+    .chip-pick.is-pressed { box-shadow: none; }
+    .panel > p { margin: 0 0 12px; }
+    .hint { font-size: 13px; color: var(--ink-soft); }
+    .notice--warn { background: var(--pink-pale); }
+    .notice:empty { display: none; }
+    #ipc-notice { margin: 0 0 14px; }
+
+    .unit-input { display: flex; align-items: center; gap: 8px; }
+    .unit-input input { flex: 1; min-width: 0; font-family: var(--font-label); }   /* Pixelify 5 looks like S */
+    .unit-input .label { flex: 0 0 auto; }
+
+    .chip-row { display: flex; gap: 10px; padding: 0 3px; }
+    .chip-pick { min-width: 80px; }
+    .chip-pick input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+    .chip-pick:has(input:focus-visible) {
+      outline: 3px dashed var(--pink-dark);
+      outline-offset: 3px;
+    }
+    .rule-actions { display: flex; align-items: flex-start; gap: 10px; }
+    .rule-actions .chip-row { flex: 1; }
+
+    .rules-head { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 0 8px; padding-top: 12px; border-top: 3px solid var(--line-soft); }
+    .rules { list-style: none; margin: 0; padding: 0; }
+    .rules li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-top: 2px dashed var(--line-soft);
+    }
+    .rules li:first-child { border-top: 0; }
+    .rules .kw {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .rules .chip { flex: 0 0 64px; justify-content: center; }
+    .rules .btn { flex: 0 0 auto; margin: 0 0 4px; }
+    .empty { margin: 0; color: var(--ink-soft); }
+
+    /* music accounts */
+    .acct-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 2px dashed var(--line-soft); }
+    .acct-row:first-of-type { border-top: 0; }
+    .acct-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .acct-name b { font-size: 15px; }
+    .acct-row .btn { flex: 0 0 auto; margin: 0 0 4px; min-width: 92px; }
+    .chip--on { background: var(--mint); }
+    .sp-setup { margin: 6px 0 10px; padding: 8px 10px; border: 2px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--paper-2); }
+    .sp-setup summary { cursor: pointer; font-weight: 700; }
+    .sp-setup ol { margin: 8px 0; padding-left: 20px; font-size: 13px; }
+    .sp-setup li + li { margin-top: 6px; }
+    .sp-setup a { color: var(--pink-dark); }
+    .sp-setup .field { margin-bottom: 8px; }
+    .sp-setup #sp-client { font-family: var(--font-label); font-size: 12px; }
+    .copy-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    /* main font, not Silkscreen: that one is all caps, and this must be typed exactly (lowercase) */
+    .copy-row code { flex: 1; min-width: 0; padding: 4px 6px; background: #fff; border: 2px solid var(--line-soft); border-radius: 3px; font-family: var(--font); font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+    .copy-row .btn { margin: 0 0 4px; flex: 0 0 auto; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
+      <h1>settings</h1>
+    </header>
+
+    <div id="ipc-notice" class="notice notice--warn hidden">settings save when running in the app. right now nothing will stick!</div>
+
+    <section class="panel">
+      <h2>window size</h2>
+      <p class="hint">make john's window bigger or smaller. to move it, drag the top bar (or any empty spot on the home screen).</p>
+      <div class="chip-row" id="size-picks" role="radiogroup" aria-label="window size">
+        <label class="btn btn--sm chip-pick"><input type="radio" name="size" value="small" />small</label>
+        <label class="btn btn--sm chip-pick"><input type="radio" name="size" value="medium" />medium</label>
+        <label class="btn btn--sm chip-pick"><input type="radio" name="size" value="large" />large</label>
+      </div>
+      <div id="size-notice" class="notice" role="status"></div>
+    </section>
+
+    <section class="panel">
+      <h2>window frame</h2>
+      <p class="hint">a wood picture frame around john's windows. you can drag the window by it too.</p>
+      <div class="chip-row" id="frame-picks" role="radiogroup" aria-label="window frame">
+        <label class="btn btn--sm chip-pick"><input type="radio" name="frame" value="on" />on</label>
+        <label class="btn btn--sm chip-pick"><input type="radio" name="frame" value="off" />off</label>
+      </div>
+      <div id="frame-notice" class="notice" role="status"></div>
+    </section>
+
+    <section class="panel" id="music-accounts">
+      <h2>music accounts</h2>
+      <p class="hint">sign in so john plays music as you (your playlists, and premium means no ads). then hit <b>import from accounts</b> on the music page.</p>
+      <div class="acct-row" data-service="youtube">
+        <div class="acct-name"><b>youtube music</b><span class="chip" data-role="chip">checking...</span></div>
+        <button type="button" class="btn btn--sm btn--pink" data-role="btn">sign in</button>
+      </div>
+      <div class="acct-row" data-service="soundcloud">
+        <div class="acct-name"><b>soundcloud</b><span class="chip" data-role="chip">checking...</span></div>
+        <button type="button" class="btn btn--sm btn--pink" data-role="btn">sign in</button>
+      </div>
+      <div class="acct-row" data-service="spotify">
+        <div class="acct-name"><b>spotify</b><span class="chip" data-role="chip">checking...</span></div>
+        <button type="button" class="btn btn--sm btn--pink" data-role="btn">connect</button>
+      </div>
+      <details class="sp-setup" id="sp-setup">
+        <summary>spotify setup (one time, takes a few min)</summary>
+        <p class="hint">spotify won't play inside other apps, so john remote-controls the spotify app on your computer instead (play, pause, skip, volume). needs <b>spotify premium</b>.</p>
+        <ol>
+          <li>go to <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>, log in, press <b>create app</b>.</li>
+          <li>give it any name and description. under <b>redirect URIs</b> add exactly:
+            <span class="copy-row"><code id="sp-redirect">http://127.0.0.1:43821/callback</code><button type="button" class="btn btn--sm" id="sp-copy">copy</button></span>
+          </li>
+          <li>tick <b>Web API</b>, agree, and save.</li>
+          <li>in the app's <b>settings</b>, copy the <b>Client ID</b> and paste it here:</li>
+        </ol>
+        <div class="field">
+          <label for="sp-client">client ID</label>
+          <input id="sp-client" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="32 letters and numbers" />
+        </div>
+        <p class="hint">then press <b>connect</b> above and say yes in your browser. if spotify says you're not allowed, add your spotify email under <b>user management</b> in that app.</p>
+      </details>
+      <div id="acct-notice" class="notice" role="status"></div>
+    </section>
+
+    <form id="goals-form" class="panel" novalidate>
+      <h2>daily targets</h2>
+      <p class="hint">how many hours a day feels okay? john uses these to tell when you're overdoing it.</p>
+      <div class="grid-2">
+        <div class="field">
+          <label for="target-work">work</label>
+          <div class="unit-input">
+            <input id="target-work" type="number" step="0.5" min="0" max="24" inputmode="decimal" />
+            <span class="label">hrs</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="target-casual">casual</label>
+          <div class="unit-input">
+            <input id="target-casual" type="number" step="0.5" min="0" max="24" inputmode="decimal" />
+            <span class="label">hrs</span>
+          </div>
+        </div>
+      </div>
+      <button type="submit" class="btn btn--mint btn--block">save targets</button>
+      <div id="goals-notice" class="notice" role="status"></div>
+    </form>
+
+    <!-- macOS only (settings.js shows it) -->
+    <section class="panel hidden" id="mac-panel">
+      <h2>screen time on mac</h2>
+      <p class="hint" id="mac-text"></p>
+      <button type="button" id="mac-allow" class="btn btn--sm btn--pink">allow</button>
+      <div id="mac-notice" class="notice" role="status"></div>
+    </section>
+
+    <section class="panel">
+      <h2>app &amp; site groups</h2>
+      <p class="hint">if an app or website name has the keyword in it, john counts it as work or casual time.</p>
+
+      <form id="rule-form" novalidate>
+        <div class="field">
+          <label for="rule-keyword">keyword</label>
+          <input id="rule-keyword" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="instagram, google drive, notion..." />
+        </div>
+        <div class="rule-actions">
+          <div class="chip-row" role="radiogroup" aria-label="group">
+            <label class="btn btn--sm chip-pick is-selected is-pressed"><input type="radio" name="group" value="work" checked />work</label>
+            <label class="btn btn--sm chip-pick"><input type="radio" name="group" value="casual" />casual</label>
+          </div>
+          <button type="submit" class="btn btn--sm btn--mint">add / update</button>
+        </div>
+        <div id="rule-notice" class="notice" role="status"></div>
+      </form>
+
+      <div class="rules-head">
+        <h3>your rules</h3>
+        <span id="rules-count" class="label"></span>
+      </div>
+      <ul id="rules-list" class="rules"></ul>
+    </section>
+
+    <section class="panel">
+      <h2>start over?</h2>
+      <p class="hint">puts the targets and app groups back to john's presets. your custom rules go away.</p>
+      <button type="button" id="reset-defaults" class="btn btn--peach btn--block">reset presets</button>
+      <div id="reset-notice" class="notice" role="status"></div>
+    </section>
+  </div>
+
+  <script src="common.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

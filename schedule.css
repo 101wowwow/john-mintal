@@ -1,0 +1,437 @@
+/* Schedule board — Trello-style buckets of draggable tasks.
+   Laid out for 480 x 480 like every page: the board fills the window under
+   the top bar and scrolls sideways; each bucket scrolls its own tasks. */
+
+html { overflow: hidden; }
+body.board-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;                    /* size: theme.css fits the body inside the wood frame */
+  font-variant-ligatures: none;        /* Pixelify's "fi" ligature reads like an A */
+}
+.board-page .topbar { margin: 0; flex: 0 0 auto; }
+
+.sprite-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ico {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+.ico--xs   { width: 12px; height: 12px; }
+.ico--tiny { width: 10px; height: 10px; }
+
+/* ── Board ────────────────────────────────────────────────────────────── */
+.board {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 12px var(--gutter) 10px;
+}
+.board::-webkit-scrollbar-track { border-left: 0; border-top: 3px solid var(--line); }
+
+/* ── Bucket (a column) ────────────────────────────────────────────────── */
+.bucket {
+  flex: 0 0 204px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-2);
+  border: 3px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 4px 4px 0 rgba(29, 58, 40, 0.22);
+}
+.bucket.is-dragging { display: none; }
+
+.bucket-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 6px 6px 8px;
+  cursor: grab;
+  user-select: none;
+}
+.bucket-name {
+  flex: 1;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.bucket-name:hover { text-decoration: underline; }
+.bucket-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px !important;
+  font-size: 15px !important;
+  font-weight: 700;
+}
+.bucket-count {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 2px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  font-family: var(--font-label);
+  font-size: 9px;
+}
+
+/* small flat icon / text button (bucket delete, composer cancel, label delete) */
+.flat-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-label);
+  font-size: 9px;
+  cursor: pointer;
+}
+.flat-btn:hover { border-color: var(--line); background: var(--paper); color: var(--ink); }
+.flat-btn.is-armed { border-color: var(--danger-dark); background: var(--danger); color: #fff; }
+.flat-btn:focus-visible, .card:focus-visible, .due:focus-visible, .bucket-name:focus-visible,
+.add-card:focus-visible, .bucket-add:focus-visible, .link-btn:focus-visible, .lbl-pick:focus-visible,
+.swatch:focus-visible, .sw:focus-visible {
+  outline: 3px dashed var(--pink-dark);
+  outline-offset: 2px;
+}
+
+.card-list {
+  flex: 1 1 auto;
+  min-height: 10px;                   /* an empty bucket still takes drops */
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 8px 6px;
+}
+.card-list::-webkit-scrollbar { width: 8px; }
+.card-list::-webkit-scrollbar-track { border-left: 2px solid var(--line); }
+.card-list::-webkit-scrollbar-thumb { border-width: 2px; }
+
+.bucket-foot { padding: 2px 8px 8px; }
+.add-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.add-card:hover { background: rgba(29, 58, 40, 0.08); color: var(--ink); }
+
+.composer textarea {
+  min-height: 0;
+  padding: 6px 8px;
+  font-size: 14px;
+  resize: none;
+}
+.composer-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.composer-actions .btn { margin-bottom: 4px; }
+
+/* ── Task card ────────────────────────────────────────────────────────── */
+.card {
+  flex: 0 0 auto;
+  padding: 7px 8px;
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 3px 0 rgba(29, 58, 40, 0.18);
+  cursor: pointer;
+  user-select: none;
+}
+.card:hover { box-shadow: 0 3px 0 var(--mint-dark); }
+.card.is-dragging { display: none; }
+.card.is-done .card-title { color: var(--ink-soft); }
+
+.card-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
+/* "doing" tasks: labels on the left, start-timer button in the top-right corner */
+.card-top { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 5px; }
+.card-top .card-labels { flex: 1; min-width: 0; margin-bottom: 0; }
+.timer-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 5px;
+  border: 2px solid var(--line);
+  border-radius: 3px;
+  background: var(--mint);
+  box-shadow: 0 2px 0 var(--mint-dark);
+  color: var(--ink);
+  font-family: var(--font-label);
+  font-size: 9px;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.timer-btn:hover { background: var(--mint-pale); }
+.timer-btn:active { transform: translateY(2px); box-shadow: none; }
+/* steady hit area (see .btn::before in theme.css): covers the 2px under-layer
+   and cancels the press shift, so a press on the top edge still clicks */
+.timer-btn { position: relative; isolation: isolate; }
+.timer-btn::before { content: ''; position: absolute; z-index: -1; inset: -2px -2px -4px; }
+.timer-btn:active::before { transform: translateY(-2px); }
+.timer-btn:focus-visible { outline: 3px dashed var(--pink-dark); outline-offset: 2px; }
+.spent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-label);
+  font-size: 9px;
+}
+.lbl {
+  max-width: 100%;
+  padding: 1px 5px;
+  border: 2px solid var(--line);
+  border-radius: 3px;
+  background: var(--c);
+  color: var(--fg);
+  font-family: var(--font-label);
+  font-size: 9px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lbl:empty { width: 30px; height: 12px; padding: 0; }
+
+.card-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--ink-soft);
+}
+.card-foot:empty { display: none; }
+
+/* due-date badge: always the bottom-right corner of a card */
+.due {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border: 2px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-family: var(--font-label);
+  font-size: 9px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.due:hover { border-style: dashed; }
+.due--soon  { background: #fff1a8; }
+.due--today { background: var(--peach); }
+.due--late  { background: var(--danger); border-color: var(--danger-dark); color: #fff; }
+.due--done  { background: var(--mint); }
+.due--done .t { text-decoration: line-through; }
+
+/* ── Drag placeholders ────────────────────────────────────────────────── */
+.card-ph {
+  flex: 0 0 auto;
+  border: 2px dashed var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(29, 58, 40, 0.1);
+}
+.bucket-ph {
+  flex: 0 0 204px;
+  border: 3px dashed var(--line);
+  border-radius: var(--radius);
+  background: rgba(29, 58, 40, 0.12);
+}
+body.is-dragging .card,
+body.is-dragging .bucket-head { cursor: grabbing; }
+
+/* "+ add a bucket" ghost column at the end of the board */
+.bucket-add {
+  flex: 0 0 204px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 3px dashed var(--line);
+  border-radius: var(--radius);
+  background: rgba(251, 255, 242, 0.7);
+  font-weight: 700;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.bucket-add:hover { background: var(--paper); }
+.board-end { flex: 0 0 1px; align-self: stretch; }   /* keeps the right gutter when scrolled */
+
+/* ── Dialogs (task editor + label manager) ───────────────────────────── */
+.sheet {
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100vh - 2 * var(--frame) - 24px);   /* stays inside the wood frame */
+  padding: 0;
+  border: 3px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 6px 6px 0 rgba(29, 58, 40, 0.35);
+  overflow: hidden;
+}
+.sheet::backdrop { background: rgba(29, 58, 40, 0.45); }
+.sheet-body { max-height: calc(100vh - 2 * var(--frame) - 30px); overflow-y: auto; padding: 12px 14px 8px; }
+.sheet-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+.sheet-head h2 { flex: 1; padding-top: 8px; }
+.title-input { flex: 1; min-width: 0; font-size: 18px !important; font-weight: 700; }
+.x-btn { width: 36px; min-height: 36px; --lift: 4px; }
+.sheet .field { margin-bottom: 12px; gap: 5px; }
+.sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.hint { margin: 0 0 8px; font-size: 13px; }
+
+.inline-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.inline-field select { width: auto; max-width: 220px; padding: 5px 8px; }
+
+.field-head { display: flex; align-items: baseline; justify-content: space-between; }
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pink-dark);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* pixel checkbox */
+.pixel-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
+.pixel-check input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.pixel-check .box {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--line);
+  border-radius: 2px;
+  background: #fff;
+}
+.pixel-check .box .ico { visibility: hidden; }
+.pixel-check input:checked + .box { background: var(--mint); }
+.pixel-check input:checked + .box .ico { visibility: visible; }
+.pixel-check input:focus-visible + .box { outline: 3px dashed var(--pink-dark); outline-offset: 2px; }
+
+/* label toggles inside the task editor */
+.label-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.label-picks .empty { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.lbl-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 2px dashed var(--line);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c) 35%, #fff);
+  color: var(--ink);
+  font-family: var(--font-label);
+  font-size: 10px;
+  cursor: pointer;
+}
+.lbl-pick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lbl-pick .ico { display: none; }
+.lbl-pick.is-on { border-style: solid; background: var(--c); color: var(--fg); }
+.lbl-pick.is-on .ico { display: block; }
+
+/* date + time inputs, dressed like the theme's text inputs */
+input[type="date"], input[type="time"] {
+  min-width: 0;
+  padding: 7px 8px;
+  background: #fff;
+  border: 3px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: inset 0 3px 0 var(--paper-2);
+}
+input[type="date"]:focus, input[type="time"]:focus { outline: none; border-color: var(--pink-dark); }
+::-webkit-calendar-picker-indicator { cursor: pointer; }
+.due-row { display: flex; align-items: center; gap: 8px; }
+.due-row input[type="date"] { flex: 1.3; }
+.due-row input[type="time"] { flex: 1; }
+.due-row .btn { margin-bottom: 0; }
+
+/* label manager */
+.label-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.label-list li { padding: 8px 0; border-top: 2px dashed var(--line-soft); }
+.label-list li:first-child { border-top: 0; padding-top: 2px; }
+.label-list .empty { margin: 0; color: var(--ink-soft); }
+.label-row { display: flex; align-items: center; gap: 8px; }
+.label-row input[type="text"] { flex: 1; min-width: 0; padding: 6px 8px; font-size: 14px; }
+.swatch {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--line);
+  border-radius: 3px;
+  background: var(--c);
+  cursor: pointer;
+}
+.swatch[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--pink-dark); }
+.palette { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-left: 2px; }
+.sw {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 2px;
+  background: var(--c);
+  cursor: pointer;
+}
+.sw.is-on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.sw--custom {
+  background: conic-gradient(#ff86b8, #ffc891, #ffe066, #9fe08c, #a8dcff, #b79cff, #ff86b8);
+  overflow: hidden;
+}
+.sw--custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.sw--custom:has(input:focus-visible) { outline: 3px dashed var(--pink-dark); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .bucket { transition: none; }
+}
+
+/* Frameless window: the top bar drags the window. While a dialog is up, turn
+   that off, or clicks on the part of the dialog over the bar would drag. */
+body:has(dialog[open]) .topbar,
+body:has(dialog[open]) .topbar * { -webkit-app-region: no-drag; }
+.sheet { -webkit-app-region: no-drag; }

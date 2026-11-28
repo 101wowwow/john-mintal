@@ -1,0 +1,176 @@
+/* Home screen — laid out for 480 x 480 (bigger window sizes zoom it), no
+   scrolling. Drag the window by its wood frame or any empty spot. */
+
+html { overflow: hidden; }
+
+body.home {
+  /* theme.css places the body inside the wood frame (position: fixed, which
+     also anchors the absolutely placed pieces below) */
+  overflow: hidden;
+  -webkit-app-region: drag;
+}
+/* anything you can click must opt out of the drag region, or it eats clicks */
+body.home a,
+body.home button,
+body.home .john,
+body.home .now-playing { -webkit-app-region: no-drag; }
+
+.sprite-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Pixel icons: 11-unit grids drawn at 2px per unit */
+.ico {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+.ico--wide { width: 28px; height: 20px; }
+.ico--sm   { width: 18px; height: 18px; }
+
+/* ── Logo ─────────────────────────────────────────────────────────────── */
+.logo {
+  position: absolute;
+  top: 14px;
+  left: var(--gutter);
+  width: 176px;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ── Settings: an icon button in the top-right corner ────────────────── */
+.settings-btn {
+  position: absolute;
+  top: 14px;
+  right: var(--gutter);
+  margin-bottom: 0;
+}
+
+/* ── Left column: speech bubble, now playing, closet ─────────────────── */
+.left-col {
+  position: absolute;
+  left: var(--gutter);
+  top: 132px;
+  bottom: 96px;
+  width: 196px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.bubble {
+  position: relative;
+  margin: 0;
+  max-width: 100%;
+  padding: 7px 10px;
+  background: var(--paper);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: 3px 3px 0 rgba(29, 58, 40, 0.22);
+  font-size: 14px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+/* stair-step pixel tail pointing right, toward John (3px per step, same
+   drawing as the popup's tail). Its first column sits on the bubble's right
+   border and cuts it open with paper. */
+.bubble .tail {
+  position: absolute;
+  right: -12px;
+  top: 8px;
+  width: 12px;
+  height: 18px;
+  shape-rendering: crispEdges;
+}
+.bubble .tail .ink   { fill: var(--line); }
+.bubble .tail .paper { fill: var(--paper); }
+
+.now-playing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 6px 6px 10px;
+  background: var(--paper);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: 3px 3px 0 rgba(29, 58, 40, 0.22);
+}
+.np-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
+}
+.np-info .label { font-size: 9px; color: var(--pink-dark); }
+.np-title,
+.np-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-title  { font-weight: 700; font-size: 14px; }
+.np-artist { font-size: 12px; color: var(--ink-soft); }
+.np-info:hover .np-title { text-decoration: underline; }
+.np-toggle {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin-bottom: 4px;       /* room for its under-layer inside the strip */
+}
+
+.closet-btn {
+  margin-top: auto;
+  padding: 8px 14px 8px 12px;
+  min-height: 46px;
+  gap: 10px;
+}
+
+/* ── John ─────────────────────────────────────────────────────────────── */
+/* John's pale sprite sits on the pale background circle, so the whole group
+   (sprite + hat, as one shape) gets a hard 2px pixel rim plus the same
+   unblurred offset shadow the panels use. Every drop-shadow has 0 blur. */
+.john {
+  position: absolute;
+  right: 20px;
+  bottom: 94px;
+  width: 246px;
+  cursor: pointer;
+  user-select: none;
+  filter:
+    drop-shadow(2px 0 0 var(--mint-dark))
+    drop-shadow(-2px 0 0 var(--mint-dark))
+    drop-shadow(0 2px 0 var(--mint-dark))
+    drop-shadow(0 -2px 0 var(--mint-dark))
+    drop-shadow(4px 4px 0 rgba(29, 58, 40, 0.22));
+}
+.john-sprite {
+  width: 100%;
+  height: auto;
+}
+
+/* ── Bottom bar: equal two-layer buttons (add a column for a new one) ──── */
+.nav-bar {
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  bottom: 14px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.nav-btn {
+  flex-direction: column;
+  gap: 6px;
+  height: 62px;
+  min-height: 0;
+  padding: 0 4px;
+  margin-bottom: 0;          /* the bar's bottom offset already leaves room */
+  font-size: 14px;
+}
+.nav-btn span { line-height: 1; }

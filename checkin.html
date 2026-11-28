@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Check-in</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="frame.js"></script>
+  <style>
+    body { font-variant-ligatures: none; }   /* Pixelify's "fi" ligature reads like an A */
+    /* selected pick = key pushed flat onto its under-layer */
+    .rate.is-pressed { box-shadow: none; }
+    /* Pixelify draws 5 like an S, so numbers use the label font */
+    .num, .rate, .metric-top b { font-family: var(--font-label); }
+
+    /* ── John + speech bubble ─────────────────────────────────────────── */
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      gap: 14px;
+      /* top padding = headroom for the equipped hat; checkin.js measures the
+         hat and sets --hat-room so no fit change can tuck it under the topbar */
+      padding: var(--hat-room, 14px) 0 0 6px;
+      margin-bottom: 14px;
+    }
+    .avatar {
+      position: relative;
+      flex: 0 0 88px;
+      width: 88px;
+    }
+    .avatar > img.john { width: 100%; height: auto; }
+    .bubble {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      margin: 0 0 18px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    .bubble p { margin: 0; }
+    .bubble p + p { margin-top: 6px; }
+    /* hard pixel tail pointing at John */
+    .bubble::before, .bubble::after {
+      content: '';
+      position: absolute;
+      left: -15px;
+      bottom: 14px;
+      border-style: solid;
+      border-width: 8px 15px 8px 0;
+      border-color: transparent var(--line) transparent transparent;
+    }
+    .bubble::after {
+      left: -10px;
+      bottom: 17px;
+      border-width: 5px 10px 5px 0;
+      border-color: transparent var(--paper) transparent transparent;
+    }
+
+    /* ── Rating rows (radio inputs dressed as two-layer mini buttons) ── */
+    fieldset { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
+    legend { padding: 0; margin-bottom: 4px; font-weight: 700; font-size: 15px; }
+    .scale-ends {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .scale-ends .label { font-size: 9px; }
+    .rate-row {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 6px;
+      padding: 0 3px;            /* the under-layer outline pokes out 3px */
+    }
+    .rate {
+      min-width: 0;
+      padding: 0;
+      font-size: 14px;
+    }
+    .rate input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+    .rate:has(input:focus-visible) {
+      outline: 3px dashed var(--pink-dark);
+      outline-offset: 3px;
+    }
+    fieldset.is-missing legend { color: var(--danger-dark); }
+    fieldset.is-missing .rate { --face: var(--pink-pale); }
+
+    .notice--warn { background: var(--pink-pale); }
+    .notice--tip  { background: #ffe7cc; }
+    .notice:empty { display: none; }
+    #stress-suggestion { margin: 0 0 14px; }
+
+    .status-chip { margin-left: auto; }
+    .panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .panel-head h2 { margin: 0; }
+
+    /* ── Recent check-ins ─────────────────────────────────────────────── */
+    .hist { list-style: none; margin: 0; padding: 0; }
+    .hist li {
+      padding: 8px 0;
+      border-top: 2px dashed var(--line-soft);
+    }
+    .hist li:first-child { border-top: 0; padding-top: 0; }
+    .hist-date { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+    .hist-date b { font-size: 14px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .metric-top { display: flex; justify-content: space-between; align-items: baseline; }
+    .metric-top .label { font-size: 9px; }
+    .metric-top b { font-size: 13px; }
+    .mini {
+      height: 10px;
+      margin-top: 2px;
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+    }
+    .mini > span {
+      display: block;
+      height: 100%;
+      background-image: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(0,0,0,0.18) calc(10% - 1px) 10%);
+    }
+    .c-mood  { background-color: var(--mint); }
+    .c-stress { background-color: var(--pink); }
+    .c-sleepQuality { background-color: var(--sky); }
+    .c-confidence { background-color: var(--peach); }
+    .hist-notes {
+      margin: 5px 0 0;
+      font-size: 13px;
+      color: var(--ink-soft);
+      overflow-wrap: anywhere;
+    }
+
+    .empty { margin: 0; color: var(--ink-soft); }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
+      <h1>daily check-in</h1>
+    </header>
+
+    <section class="hero">
+      <div class="avatar bob">
+        <img class="john px" src="img/john-bust.png" alt="John" />
+        <img id="john-hat" class="hidden" alt="" />
+      </div>
+      <div class="panel bubble" aria-live="polite">
+        <!-- John's lines: john-dialogue.txt [checkin.*] -->
+        <p id="bubble-text"></p>
+        <p id="bubble-sub" class="muted"></p>
+      </div>
+    </section>
+
+    <form id="checkin-form" class="panel" novalidate>
+      <div class="panel-head">
+        <h2 id="form-title">how's today going?</h2>
+        <span id="status-chip" class="chip status-chip hidden">done today</span>
+      </div>
+      <div id="rating-groups"></div>
+
+      <div class="field">
+        <label for="checkin-notes">anything on your mind?</label>
+        <textarea id="checkin-notes" name="notes" rows="3" maxlength="1000" placeholder="worries, wins, random thoughts... john is listening"></textarea>
+      </div>
+
+      <button id="checkin-submit" type="submit" class="btn btn--mint btn--block">save check-in</button>
+      <div id="checkin-notice" class="notice" role="status"></div>
+    </form>
+
+    <div id="stress-suggestion" class="notice notice--tip hidden" role="status"></div>
+
+    <section class="panel">
+      <h2>recent check-ins</h2>
+      <ul id="history" class="hist"></ul>
+    </section>
+  </div>
+
+  <script src="common.js"></script>
+  <script src="checkin.js"></script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'" />
+  <title>Music</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="frame.js"></script>
+  <style>
+    /* Pixel icons: drawn on tiny grids, scaled with crisp edges */
+    .sprite-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .ico { display: block; width: 18px; height: 18px; fill: currentColor; shape-rendering: crispEdges; flex: 0 0 auto; }
+    .ico--lg { width: 22px; height: 22px; }
+    .ico--xs { width: 12px; height: 12px; }
+
+    .topbar .chip { white-space: nowrap; }
+    .chip--live { background: var(--mint); }
+
+    /* ── now playing ─────────────────────────────────────────── */
+    .np { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .art {
+      position: relative;
+      width: 92px; height: 92px;
+      border: 3px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--mint-pale);
+      box-shadow: 4px 4px 0 var(--mint-dark);
+      overflow: hidden;
+    }
+    .art img { width: 100%; height: 100%; object-fit: cover; image-rendering: auto; }
+    .art-empty {
+      position: absolute; inset: 0;
+      display: grid; place-items: center;
+      color: var(--mint-dark);
+      /* 8px pixel checkerboard */
+      background-color: var(--mint-pale);
+      background-image:
+        linear-gradient(45deg, var(--paper-2) 25%, transparent 25%, transparent 75%, var(--paper-2) 75%),
+        linear-gradient(45deg, var(--paper-2) 25%, transparent 25%, transparent 75%, var(--paper-2) 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 8px 8px;
+    }
+    .art-empty .ico { width: 44px; height: 44px; }
+    .art.is-playing .art-empty .ico { animation: bob 1.2s steps(2, end) infinite; }
+
+    .np-text { min-width: 0; padding-top: 2px; }
+    .np-title {
+      margin: 2px 0 2px;
+      font-size: 19px;
+      overflow: hidden;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      word-break: break-word;
+    }
+    .np-sub:empty { display: none; }
+    .np-sub { margin: 0; color: var(--ink-soft); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .seek { margin-top: 12px; cursor: pointer; }
+    .seek.is-off { cursor: default; }
+    .seek > span { transition: none; }
+    .times { display: flex; justify-content: space-between; margin-top: 4px; }
+
+    .controls { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+    .controls .btn { margin-bottom: 0; }
+    .btn--play { width: 52px; min-height: 52px; padding: 0; }
+    .vol { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin-left: 6px; color: var(--ink-soft); }
+    .vol input { flex: 1; min-width: 0; }
+    .vol-num { width: 26px; text-align: right; font-family: var(--font-label); font-size: 11px; }
+
+    .np-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .np-actions .btn { margin-bottom: 4px; }
+    .np-actions .btn:first-child { flex: 1; }
+
+    .notice--bad { background: var(--pink-pale); }
+
+    /* ── playlists ───────────────────────────────────────────── */
+    .add-row { display: flex; gap: 8px; align-items: flex-start; }
+    .add-row input { flex: 1; min-width: 0; }
+    .add-row .btn { margin-bottom: 0; flex: 0 0 auto; min-height: 42px; }
+    .field { margin-bottom: 10px; }
+
+    .pl-list { list-style: none; margin: 10px 0 14px; padding: 0; }
+    .pl-list:empty { display: none; }
+    .add-form { border-top: 2px dashed var(--line-soft); padding-top: 12px; }
+    .add-head { margin: 0 0 8px; }
+    .pl {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 8px 8px 8px;
+      border: 2px solid var(--line-soft);
+      border-radius: var(--radius-sm);
+      background: var(--paper-2);
+    }
+    .pl + .pl { margin-top: 8px; }
+    .pl.is-current { border-color: var(--line); background: var(--mint-pale); }
+    .pl .btn { margin-bottom: 4px; }
+    .pl .btn--icon { width: 36px; min-height: 36px; }
+    .pl-name { flex: 1; min-width: 0; }
+    .pl-name b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pl-name .label { display: block; margin-top: 2px; }
+    .pl.is-current .label { color: var(--ink); }
+
+    .empty { display: flex; align-items: flex-start; gap: 12px; margin: 10px 0 14px; padding: 26px 12px 10px; border: 2px dashed var(--line-soft); border-radius: var(--radius-sm); }
+    .empty-john { position: relative; width: 40px; flex: 0 0 auto; }
+    .empty p { align-self: center; }
+    .empty-john > img:first-child { width: 100%; height: auto; }
+    .empty p { margin: 0; color: var(--ink-soft); font-weight: 500; }
+
+    /* playlists header: title + import from accounts */
+    .pl-head { display: flex; align-items: center; gap: 10px; }
+    .pl-head h2 { flex: 1; min-width: 0; }
+    .pl-head .btn { margin-bottom: 4px; flex: 0 0 auto; }
+    .pl-head .btn[disabled] { cursor: progress; }
+    /* which service a playlist is from */
+    .svc { display: inline-block; margin-right: 4px; padding: 0 4px; border: 2px solid var(--line); border-radius: 3px; font-size: 9px; line-height: 1.4; color: var(--ink); }
+    .svc--youtube    { background: #ffc4c4; }
+    .svc--soundcloud { background: var(--peach); }
+    .svc--spotify    { background: var(--mint); }
+
+    .tip { margin: 2px 2px 0; color: var(--ink-soft); font-size: 13px; }
+    .tip b { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <svg class="sprite-defs" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 9 9"><path d="M2 0h2v9H2zM4 1h1v7H4zM5 2h1v5H5zM6 3h1v3H6zM7 4h1v1H7z" /></symbol>
+    <symbol id="i-pause" viewBox="0 0 9 9"><path d="M1 0h3v9H1zM5 0h3v9H5z" /></symbol>
+    <symbol id="i-next" viewBox="0 0 9 9"><path d="M0 0h2v9H0zM2 1h1v7H2zM3 2h1v5H3zM4 3h1v3H4zM5 4h1v1H5zM7 0h2v9H7z" /></symbol>
+    <symbol id="i-prev" viewBox="0 0 9 9"><path d="M0 0h2v9H0zM3 4h1v1H3zM4 3h1v3H4zM5 2h1v5H5zM6 1h1v7H6zM7 0h2v9H7z" /></symbol>
+    <symbol id="i-vol" viewBox="0 0 9 9"><path d="M0 3h2v3H0zM2 2h1v5H2zM3 1h1v7H3zM4 0h1v9H4zM6 3h1v3H6zM7 1h1v1H7zM8 2h1v5H8zM7 7h1v1H7z" /></symbol>
+    <symbol id="i-x" viewBox="0 0 8 8"><path d="M0 0h2v1H0zM6 0h2v1H6zM1 1h2v1H1zM5 1h2v1H5zM2 2h4v1H2zM3 3h2v2H3zM2 5h4v1H2zM1 6h2v1H1zM5 6h2v1H5zM0 7h2v1H0zM6 7h2v1H6z" /></symbol>
+    <symbol id="i-stop" viewBox="0 0 7 7"><path d="M0 0h7v7H0z" /></symbol>
+    <symbol id="i-window" viewBox="0 0 9 9"><path d="M0 0h9v3H0zM0 3h1v6H0zM8 3h1v6H8zM1 8h7v1H1z" /></symbol>
+    <symbol id="i-note" viewBox="0 0 11 11"><path d="M3 0h8v2H3zM3 2h1v6H3zM10 2h1v5h-1zM1 7h2v1H1zM0 8h4v2H0zM1 10h2v1H1zM8 6h2v1H8zM7 7h4v2H7zM8 9h2v1H8z" /></symbol>
+  </svg>
+
+  <main class="page">
+    <header class="topbar">
+      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
+      <h1>music</h1>
+      <div class="topbar-extra"><span class="chip" id="status-chip">off</span></div>
+    </header>
+
+    <section class="panel" aria-labelledby="np-heading">
+      <div class="np">
+        <div class="art" id="art">
+          <div class="art-empty" id="art-empty"><svg class="ico"><use href="#i-note" /></svg></div>
+          <img id="art-img" class="hidden" alt="" referrerpolicy="no-referrer" />
+        </div>
+        <div class="np-text">
+          <span class="label" id="np-heading">now playing</span>
+          <h2 class="np-title" id="np-title">nothing yet</h2>
+          <p class="np-sub" id="np-artist">pick a playlist below!</p>
+          <p class="np-sub" id="np-album"></p>
+        </div>
+      </div>
+
+      <div class="meter seek is-off" id="seek" title="Click to jump" role="slider" aria-label="Song position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+        <span id="seek-fill"></span>
+      </div>
+      <div class="times label"><span id="t-pos">0:00</span><span id="t-dur">0:00</span></div>
+
+      <div class="controls">
+        <button class="btn btn--icon" id="btn-prev" type="button" title="Previous"><svg class="ico"><use href="#i-prev" /></svg></button>
+        <button class="btn btn--mint btn--play" id="btn-play" type="button" title="Play"><svg class="ico ico--lg"><use href="#i-play" /></svg></button>
+        <button class="btn btn--icon" id="btn-next" type="button" title="Next"><svg class="ico"><use href="#i-next" /></svg></button>
+        <label class="vol" title="Volume">
+          <svg class="ico"><use href="#i-vol" /></svg>
+          <input type="range" id="vol" min="0" max="100" step="1" value="60" aria-label="Volume" />
+          <span class="vol-num" id="vol-num">60</span>
+        </label>
+      </div>
+
+      <div class="np-actions">
+        <button class="btn btn--sky btn--sm" id="btn-show" type="button" title="Open the player window (pick songs, browse, see lyrics)">
+          <svg class="ico ico--xs"><use href="#i-window" /></svg><span id="btn-show-text">show player</span>
+        </button>
+        <button class="btn btn--sm" id="btn-stop" type="button" title="Stop and close the player">
+          <svg class="ico ico--xs"><use href="#i-stop" /></svg><span>stop</span>
+        </button>
+      </div>
+
+      <p class="notice notice--bad hidden" id="np-error" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="pl-heading">
+      <div class="pl-head">
+        <h2 id="pl-heading">your playlists</h2>
+        <button class="btn btn--sky btn--sm" id="btn-import" type="button" title="Bring in the playlists from the accounts you signed into in settings">import from accounts</button>
+      </div>
+      <p class="notice hidden" id="import-msg" role="status"></p>
+      <ul class="pl-list" id="pl-list"></ul>
+      <div class="empty hidden" id="pl-empty">
+        <div class="empty-john">
+          <img src="img/john-bust.png" class="px" alt="" draggable="false" />
+          <img alt="" class="hidden" id="empty-hat" draggable="false" />
+        </div>
+        <p id="pl-empty-text"></p>
+      </div>
+
+      <form id="add-form" class="add-form" autocomplete="off" novalidate>
+        <h3 class="label add-head">add one</h3>
+        <div class="field">
+          <label class="label" for="pl-url">playlist link</label>
+          <input type="url" id="pl-url" placeholder="youtube music, soundcloud or spotify link" spellcheck="false" />
+        </div>
+        <label class="label" for="pl-name">name it</label>
+        <div class="add-row" style="margin-top:6px">
+          <input type="text" id="pl-name" maxlength="40" placeholder="study beats" />
+          <button class="btn btn--pink" type="submit">add</button>
+        </div>
+        <p class="notice hidden" id="add-msg" role="status"></p>
+      </form>
+    </section>
+
+    <p class="tip">psst: sign into <b>youtube music</b>, <b>soundcloud</b> or <b>spotify</b> in <a href="settings.html">settings</a>, then hit <b>import from accounts</b> to bring in all your playlists. or paste any playlist link (<b>share &gt; copy link</b>). spotify plays in your spotify app; john is the remote.</p>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="music-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>John's Closet</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="frame.js"></script>
+  <style>
+    /* ── Mirror: John trying on the current hat + streak ─────────────── */
+    .mirror-panel {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 14px;
+      align-items: stretch;
+      padding: 10px;
+    }
+    .mirror {
+      position: relative;
+      /* 178px of inner height + John sunk 30px: the tallest bust hat
+         still clears the top edge by ~7px at the peak of the bob */
+      height: 184px;
+      overflow: hidden;
+      background: var(--sky);
+      border: 3px solid var(--line);
+      border-radius: var(--radius-sm);
+    }
+    .mirror-john {
+      position: absolute;
+      left: 50%;
+      bottom: -30px;
+      width: 96px;
+      margin-left: -48px;
+    }
+    .mirror-john > img:first-child { width: 100%; height: auto; }
+
+    .streak-box { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; }
+    .streak-num {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 44px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .streak-num small { font-size: 15px; font-weight: 700; }
+    .streak-box .meter { margin-top: 2px; }
+    .streak-box .meter > span { background-color: var(--pink); }
+    .streak-hint { margin: 0; font-size: 13px; color: var(--ink-soft); }
+
+    /* John's speech bubble, tail pointing up at the mirror */
+    .say {
+      position: relative;
+      margin: 18px 0 14px;
+      padding: 7px 10px;
+      background: var(--paper);
+      border: 3px solid var(--line);
+      border-radius: var(--radius-sm);
+      box-shadow: 3px 3px 0 rgba(29, 58, 40, 0.22);
+      font-size: 14px;
+    }
+    .say b { color: var(--pink-dark); }
+    /* stair-step pixel tail (3px per step); its bottom row cuts the border.
+       left lines its tip up with the middle of the 150px mirror column. */
+    .say .tail {
+      position: absolute;
+      left: 76px;
+      top: -12px;
+      width: 18px;
+      height: 12px;
+      shape-rendering: crispEdges;
+    }
+    .say .tail .ink   { fill: var(--line); }
+    .say .tail .paper { fill: var(--paper); }
+
+    /* ── Closet grid ──────────────────────────────────────────────────── */
+    .closet {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      padding: 10px 10px 2px;
+      text-align: center;
+    }
+    .item.is-worn { background: var(--mint-pale); }
+    .item-art {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 84px;
+      height: 84px;
+      padding: 8px;
+      background: var(--paper-2);
+      border: 2px solid var(--line-soft);
+      border-radius: var(--radius-sm);
+    }
+    .item-art img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .item.is-locked .item-art img { filter: brightness(0) opacity(0.25); }
+    .item h3 { font-size: 15px; }
+    .item .btn { width: 100%; margin-top: 2px; }
+    .item .btn[aria-pressed="true"] { cursor: default; }
+
+    /* ── Info button: pixel-art sky-blue "i" coin in the card corner ──────
+       Drawn on a 12px grid at 2px per pixel (like John and the icons): a
+       face on top of a darker under-layer. Hover lifts the face, press
+       pushes it down; the button box itself never moves, so clicks land. */
+    .info-btn {
+      position: absolute;
+      top: 5px;
+      right: 6px;
+      display: block;
+      width: 24px;
+      height: 30px;
+      padding: 0;
+      margin: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+    }
+    .info-btn svg { display: block; width: 24px; height: 30px; shape-rendering: crispEdges; }
+    .info-btn .face { transition: transform 80ms steps(2, end); }
+    .info-btn:hover .face { transform: translateY(-1px); }      /* 1 art pixel */
+    .info-btn:active .face { transform: translateY(2px); }      /* down onto the under-layer */
+    .info-btn:focus-visible { outline: 3px dashed var(--pink-dark); outline-offset: 2px; }
+    .px-ink   { fill: var(--line); }
+    .px-sky   { fill: var(--sky); }
+    .px-deep  { fill: var(--sky-dark); }
+    .px-shine { fill: #e6f5ff; }
+
+    /* ── Info sheet ───────────────────────────────────────────────────── */
+    .info-sheet {
+      width: min(320px, calc(100vw - 2 * var(--frame) - 32px));
+      max-height: calc(100vh - 2 * var(--frame) - 24px);
+      padding: 14px 14px 12px;
+      border: 3px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--paper);
+      color: var(--ink);
+      box-shadow: 6px 6px 0 rgba(29, 58, 40, 0.35);
+      overflow-y: auto;
+      -webkit-app-region: no-drag;
+    }
+    .info-sheet::backdrop { background: rgba(29, 58, 40, 0.45); }
+    body:has(dialog[open]) .topbar { -webkit-app-region: no-drag; }
+    .info-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .info-head .item-art { flex: 0 0 auto; width: 60px; height: 60px; padding: 6px; }
+    .info-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+    .info-close { flex: 0 0 auto; align-self: flex-start; width: 34px; min-height: 34px; padding: 0; margin: 0; font-family: var(--font-label); }
+    .info-sheet.is-locked .item-art img { filter: brightness(0) opacity(0.25); }
+    .info-desc { margin: 0 0 10px; font-size: 14px; }
+    .info-req { margin: 0; padding-top: 10px; border-top: 2px dashed var(--line-soft); font-size: 13px; color: var(--ink-soft); }
+    .info-progress { margin: 4px 0 0; font-size: 12px; color: var(--ink-faint); }
+    .info-sheet { font-variant-ligatures: none; }   /* Pixelify's "fi" ligature reads like an A */
+    .info-sheet .num { font-family: var(--font-label); font-size: 0.85em; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
+      <h1>john's closet</h1>
+    </header>
+
+    <section class="panel mirror-panel">
+      <div class="mirror" aria-hidden="true">
+        <div class="mirror-john bob">
+          <img src="img/john-bust.png" alt="" class="px" />
+          <img alt="" class="hidden" id="mirror-hat" />
+        </div>
+      </div>
+      <div class="streak-box">
+        <span class="label">daily streak</span>
+        <div class="streak-num"><span id="streak-count">0</span><small id="streak-unit">days</small></div>
+        <div class="meter" aria-hidden="true"><span id="streak-meter"></span></div>
+        <p class="streak-hint" id="streak-hint"></p>
+      </div>
+    </section>
+
+    <p class="say"><span id="say"></span><svg class="tail" viewBox="0 0 6 4" aria-hidden="true">
+        <rect class="ink" x="2" y="0" width="2" height="1" />
+        <rect class="ink" x="1" y="1" width="1" height="1" />
+        <rect class="ink" x="4" y="1" width="1" height="1" />
+        <rect class="paper" x="2" y="1" width="2" height="1" />
+        <rect class="ink" x="0" y="2" width="1" height="2" />
+        <rect class="ink" x="5" y="2" width="1" height="2" />
+        <rect class="paper" x="1" y="2" width="4" height="2" />
+      </svg></p>
+
+    <section class="closet" id="closet" aria-label="Hats"></section>
+  </div>
+
+  <!-- Hat info (text: john-dialogue.txt [closet.info.*] and [closet.unlock]) -->
+  <dialog class="info-sheet" id="info" aria-labelledby="info-title">
+    <div class="info-head">
+      <div class="item-art"><img id="info-img" class="px" alt="" /></div>
+      <div class="info-name">
+        <h2 id="info-title"></h2>
+        <span class="chip" id="info-chip"></span>
+      </div>
+      <button class="btn btn--sm info-close" type="button" id="info-close" aria-label="Close">x</button>
+    </div>
+    <p class="info-desc" id="info-desc"></p>
+    <p class="info-req"><em id="info-req"></em></p>
+    <p class="info-progress"><em id="info-progress"></em></p>
+  </dialog>
+
+  <script src="common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { HATS, KEYS, esc } = JM;
+
+      // The streak is counted on app open (mainpage.html); unlock rules live
+      // in common.js (HATS). Re-check them here in case a check-in just landed.
+      const owned = JM.unlockHats();
+      const streak = JM.currentStreak();
+      const checkins = JM.checkinDays();
+      const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+      /** Short unlock rule for chips: "5-day streak" / "15 days + 5 check-ins". */
+      const ruleChip = h => (h.checkins ? `${h.streak} days + ${h.checkins} check-ins` : `${h.streak}-day streak`);
+
+      const mirrorHat = document.getElementById('mirror-hat');
+      const closet = document.getElementById('closet');
+      const say = document.getElementById('say');
+
+      // ── streak panel: progress toward the next hat ──
+      document.getElementById('streak-count').textContent = streak;
+      document.getElementById('streak-unit').textContent = streak === 1 ? 'day' : 'days';
+      const next = HATS.find(h => !owned.has(h.id));
+      const hint = document.getElementById('streak-hint');
+      const meter = document.getElementById('streak-meter');
+      // John's lines: john-dialogue.txt [closet.*]
+      if (next) {
+        const daysLeft = Math.max(0, next.streak - streak);
+        const checkinsLeft = Math.max(0, next.checkins - checkins);
+        const vars = {
+          days: plural(daysLeft, 'more day'),
+          checkins: plural(checkinsLeft, 'more check-in'),
+          hat: next.label.toLowerCase(),
+        };
+        hint.textContent = JM.line(daysLeft && checkinsLeft ? 'closet.next-hat-both'
+          : daysLeft ? 'closet.next-hat' : 'closet.next-hat-checkins', vars);
+        const done = Math.min(streak, next.streak) + Math.min(checkins, next.checkins);
+        meter.style.width = Math.min(100, Math.round(done / (next.streak + next.checkins) * 100)) + '%';
+      } else {
+        hint.textContent = JM.line('closet.all-hats');
+        meter.style.width = '100%';
+      }
+
+      // ── pixel-art info button (12 x 12 coin + 2px under-layer) ──
+      const INFO_ICON = (() => {
+        // the coin's row spans [from, to) on a 12 x 12 grid: a stair-stepped circle
+        const ROWS = [[4, 8], [2, 10], [1, 11], [1, 11], [0, 12], [0, 12], [0, 12], [0, 12], [1, 11], [1, 11], [2, 10], [4, 8]];
+        const inside = (x, y) => y >= 0 && y < 12 && x >= ROWS[y][0] && x < ROWS[y][1];
+        const inner = (x, y) => inside(x, y) && inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1);
+        const I = new Set(['5,2', '6,2', '5,3', '6,3',                       // dot
+          '4,5', '5,5', '6,5', '5,6', '6,6', '5,7', '6,7', '5,8', '6,8',   // stem
+          '4,9', '5,9', '6,9', '7,9']);                                    // foot
+        const SHINE = new Set(['3,2', '4,2', '2,3', '2,4']);
+        const px = (x, y, cls) => `<rect x="${x}" y="${y}" width="1" height="1" class="${cls}"/>`;
+        let under = '', face = '';
+        for (let y = 0; y < 12; y++) {
+          for (let x = 0; x < 12; x++) {
+            if (!inside(x, y)) continue;
+            const k = `${x},${y}`;
+            under += px(x, y + 2, inner(x, y) ? 'px-deep' : 'px-ink');
+            face += px(x, y, !inner(x, y) || I.has(k) ? 'px-ink' : SHINE.has(k) ? 'px-shine' : 'px-sky');
+          }
+        }
+        return `<svg viewBox="0 -1 12 15" aria-hidden="true"><g class="under">${under}</g><g class="face">${face}</g></svg>`;
+      })();
+
+      // ── closet grid ──
+
+      function render() {
+        const worn = JM.getSelectedHat();          // null = no hat
+        const items = [{ id: 'none', label: 'No hat' }].concat(HATS);
+        closet.innerHTML = items.map(h => {
+          const isNone = h.id === 'none';
+          const has = isNone || owned.has(h.id);
+          const on = isNone ? worn === null : worn === h.id;
+          const chip = isNone ? '<span class="chip">always</span>'
+            : has ? '<span class="chip">owned</span>'
+            : `<span class="chip chip--locked">${esc(ruleChip(h))}</span>`;
+          const art = isNone
+            ? '<img src="img/john-bust.png" alt="" class="px">'
+            : `<img src="${esc(h.src)}" alt="" class="px">`;
+          const btn = on
+            ? '<button class="btn btn--sm is-selected" type="button" aria-pressed="true">wearing</button>'
+            : has
+              ? `<button class="btn btn--sm btn--pink" type="button" data-wear="${esc(h.id)}">wear</button>`
+              : '<button class="btn btn--sm" type="button" disabled>locked</button>';
+          const info = isNone ? ''
+            : `<button class="info-btn" type="button" data-info="${esc(h.id)}" title="About the ${esc(h.label.toLowerCase())}" aria-label="About the ${esc(h.label.toLowerCase())}">${INFO_ICON}</button>`;
+          return `<article class="panel item${on ? ' is-worn' : ''}${has ? '' : ' is-locked'}">
+              ${info}
+              <div class="item-art">${art}</div>
+              <h3>${esc(h.label)}</h3>
+              ${chip}
+              ${btn}
+            </article>`;
+        }).join('');
+        JM.applyHat(mirrorHat, 'bust');
+      }
+
+      // ── hat info sheet ──
+      const infoDlg = document.getElementById('info');
+      /** Escaped text with numbers in the label font (Pixelify draws 5 like an S). */
+      // split first, then escape: escaping turns ' into &#39;, whose digits must not be wrapped
+      const withNums = text => String(text).split(/(\d+)/)
+        .map((part, i) => (i % 2 ? `<span class="num">${part}</span>` : esc(part))).join('');
+      function openInfo(id) {
+        const hat = HATS.find(h => h.id === id);
+        if (!hat) return;
+        const has = owned.has(hat.id);
+        document.getElementById('info-img').src = hat.src;
+        document.getElementById('info-title').textContent = hat.label.toLowerCase();
+        const chip = document.getElementById('info-chip');
+        chip.textContent = has ? 'owned' : 'locked';      // the full rule is spelled out below
+        chip.className = 'chip' + (has ? '' : ' chip--locked');
+        document.getElementById('info-desc').innerHTML = withNums(JM.line('closet.info.' + hat.id));
+        document.getElementById('info-req').innerHTML = withNums(hat.checkins
+          ? JM.line('closet.unlock-with-checkins', { days: hat.streak, checkins: hat.checkins })
+          : JM.line('closet.unlock', { days: hat.streak }));
+        const progress = document.getElementById('info-progress');
+        progress.innerHTML = has ? '' : withNums(JM.line(hat.checkins ? 'closet.progress-with-checkins' : 'closet.progress',
+          { streak, checkins: plural(checkins, 'check-in') }));
+        progress.parentElement.classList.toggle('hidden', has);
+        infoDlg.classList.toggle('is-locked', !has);
+        infoDlg.showModal();
+      }
+      document.getElementById('info-close').addEventListener('click', () => infoDlg.close());
+      // a click on the dimmed backdrop (outside the sheet) closes it too
+      infoDlg.addEventListener('click', e => {
+        if (e.target !== infoDlg) return;
+        const r = infoDlg.getBoundingClientRect();
+        const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        if (!inside) infoDlg.close();
+      });
+
+      closet.addEventListener('click', e => {
+        const i = e.target.closest('[data-info]');
+        if (i) { openInfo(i.dataset.info); return; }
+        const b = e.target.closest('[data-wear]');
+        if (!b) return;
+        const id = b.dataset.wear;
+        localStorage.setItem(KEYS.selectedHat, id);   // 'none' = no hat
+        say.textContent = JM.line('closet.wear.' + id);
+        render();
+      });
+
+      window.addEventListener('storage', e => { if (e.key === KEYS.selectedHat) render(); });
+
+      say.textContent = JM.line(owned.size === 0 ? 'closet.no-hats-yet' : 'closet.hello');
+      render();
+    })();
+  </script>
+</body>
+</html>
