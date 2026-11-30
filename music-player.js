@@ -61,6 +61,7 @@ const SERVICES = {
     loginCookies: new Set(['oauth_token']),
     signInDone: null,                     // no "done" page: the login cookie closes the window
     disguise: false,
+    size: { width: 960, height: 760 },    // its sign-in page is laid out for a desktop browser
     signOutDomains: [/(^|\.)soundcloud\.com$/i],
     signOutOrigins: ['https://soundcloud.com', 'https://secure.soundcloud.com', 'https://m.soundcloud.com'],
   },
@@ -267,6 +268,11 @@ function prepareSession() {
     for (const name of Object.keys(requestHeaders)) if (/^sec-ch-ua/i.test(name)) delete requestHeaders[name];
     cb({ requestHeaders });
   });
+  ses.webRequest.onHeadersReceived((details, cb) => {
+    cb({});
+    const kind = botBlockKind(details);
+    if (kind) onBotBlock(details.webContentsId, kind);
+  });
   // Catches every way of signing in or out (our windows, or the sites' own buttons).
   ses.cookies.on('changed', (_e, cookie) => {
     const svc = Object.values(SERVICES).find((s) => s.cookieDomain.test(cookie.domain || '') && s.loginCookies.has(cookie.name));
@@ -275,6 +281,62 @@ function prepareSession() {
     accountTimer = setTimeout(checkAccounts, 500);
   });
   return ses;
+}
+
+// ── SoundCloud's bot check ──────────────────────────────────────────────────
+// SoundCloud runs a bot check (DataDome) in front of its pages. When it
+// decides against this browser it answers 403 and shows "You have been
+// blocked", and it remembers that verdict in its own "datadome" cookie, so
+// one bad verdict (a few quick retries can be enough) blocks every later
+// visit too. First time: forget just that cookie and load the page again,
+// like clearing cookies in a browser. Still blocked: close the dead end and
+// say what happened on the music page.
+
+const BOT_BLOCKED = {
+  signin: "soundcloud's bot check blocked the sign-in window :< this usually clears up by itself. "
+    + 'turn off any vpn, wait a few minutes, then try signing in again. (public playlists play without signing in.)',
+  player: "soundcloud's bot check is blocking the music player :< turn off any vpn, wait a few minutes and try again.",
+};
+const RETRY_QUIET_MS = 4000;       // ignore leftover 403s from the page being replaced
+let botRetry = { win: null, at: 0 };
+
+/** 'sure' = the bot check's own headers; 'page' = some SoundCloud page refused (sign-in window only). */
+function botBlockKind(details) {
+  if (details.statusCode !== 403 || !SERVICES.soundcloud.cookieDomain.test(hostOf(details.url))) return null;
+  const headers = Object.keys(details.responseHeaders || {}).map((h) => h.toLowerCase());
+  if (headers.some((h) => h.startsWith('x-datadome') || h.startsWith('x-dd-'))) return 'sure';
+  return details.resourceType === 'mainFrame' || details.resourceType === 'subFrame' ? 'page' : null;
+}
+
+async function forgetBotVerdict() {
+  const ses = prepareSession();
+  try {
+    const cookies = await ses.cookies.get({ name: 'datadome' });
+    await Promise.all(cookies
+      .filter((c) => SERVICES.soundcloud.cookieDomain.test(String(c.domain || '').replace(/^\./, '')))
+      .map((c) => ses.cookies.remove(`https://${String(c.domain).replace(/^\./, '')}${c.path || '/'}`, c.name).catch(() => {})));
+  } catch (_) { /* best effort */ }
+}
+
+async function onBotBlock(webContentsId, kind) {
+  const win = signInWins.get('soundcloud');
+  const inSignIn = !!(win && !win.isDestroyed() && win.webContents.id === webContentsId);
+  const inPlayer = kind === 'sure' && playerAlive() && state.source === 'soundcloud' && player.webContents.id === webContentsId;
+  if (!inSignIn && !inPlayer) return;
+  if (Date.now() - botRetry.at < RETRY_QUIET_MS) return;
+  if (inSignIn && botRetry.win !== win) {          // first block in this window: one fresh try
+    botRetry = { win, at: Date.now() };
+    await forgetBotVerdict();
+    if (!win.isDestroyed()) win.loadURL(SERVICES.soundcloud.signin).catch(() => {});
+    return;
+  }
+  botRetry.at = Date.now();
+  errorHoldUntil = Date.now() + 20000;
+  update({ error: inSignIn ? BOT_BLOCKED.signin : BOT_BLOCKED.player });
+  if (inSignIn) {
+    await forgetBotVerdict();                      // so the next try starts clean
+    if (!win.isDestroyed()) win.close();
+  }
 }
 
 // ── Accounts ────────────────────────────────────────────────────────────────
@@ -335,6 +397,7 @@ function openSignIn(service) {
   const win = new BrowserWindow({
     width: 520,
     height: 700,
+    ...svc.size,
     title: `Sign in to ${svc.label}`,
     icon: path.join(__dirname, 'img', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     autoHideMenuBar: true,

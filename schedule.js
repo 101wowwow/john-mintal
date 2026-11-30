@@ -9,7 +9,7 @@
        buckets: [{ id, name, cards: [{ id, title, desc, due, time, done, labels: [labelId], timeSpent, createdAt }] }] }
    due  = local 'YYYY-MM-DD' or ''      time = 'HH:MM' (24h) or ''
    timeSpent = whole seconds logged by the task timer (timer.html adds to it)
-   (due + time are what a future "agenda" view will sort a day's tasks by.) */
+   The calendar view shows the same tasks by due date (and sorts a day by time). */
 (function () {
   'use strict';
 
@@ -22,6 +22,8 @@
     '#ff86b8', '#c2477e', '#ffc891', '#f0954a', '#ffe066', '#e0565b',
   ];
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
+                       'august', 'september', 'october', 'november', 'december'];
   const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const TIME_RE = /^\d{2}:\d{2}$/;
@@ -222,6 +224,8 @@
       if (top) el.querySelector('.card-list').scrollTop = top;
     });
     if (composer) openComposer(composer, pending, hadFocus);
+    if (view === 'calendar') renderCalendar();
+    if (dayDlg.open) renderDay();
   }
 
   // ── New-task composer (inline, at the bottom of a bucket) ─────────────────
@@ -553,6 +557,7 @@
     $('card-desc').value = f.card.desc;
     $('card-due').value = f.card.due;
     $('card-time').value = f.card.time;
+    showDueWarning(false);
     $('card-done').checked = f.card.done;
     disarmDelete();
     renderEditorBuckets();
@@ -569,10 +574,38 @@
   }));
   $('card-desc').addEventListener('input', e => updateCard(c => { c.desc = e.target.value.slice(0, 4000); }));
   $('card-done').addEventListener('change', e => updateCard(c => { c.done = e.target.checked; }));
-  $('card-due').addEventListener('change', e => updateCard(c => {
-    c.due = DATE_RE.test(e.target.value) ? e.target.value : '';
-    if (!c.due) { c.time = ''; $('card-time').value = ''; }
-  }));
+  // A date that doesn't exist (11/31, 2/30) still shows in the box, but its
+  // value comes back empty. Saving that would wipe the due date (and time), so
+  // keep the last good one and say what's wrong until it's fixed.
+  function showDueWarning(bad) {
+    $('card-due').classList.toggle('is-bad', bad);
+    $('card-due-warn').classList.toggle('hidden', !bad);
+  }
+  // Typing digit by digit passes through other real dates (the "3" of 31 is
+  // the 3rd), and those save as you go. So an impossible date falls back to
+  // what the date was before this edit, not to whatever was half-typed.
+  let dueBeforeEdit = null;
+  $('card-due').addEventListener('focus', () => { const f = editing(); dueBeforeEdit = f ? f.card.due : null; });
+  function onDueEdit(e) {
+    const input = e.target;
+    const bad = input.validity.badInput;
+    showDueWarning(bad);
+    if (bad) {
+      const f = editing();
+      if (f && dueBeforeEdit !== null && f.card.due !== dueBeforeEdit) updateCard(c => { c.due = dueBeforeEdit; });
+      return;
+    }
+    const due = DATE_RE.test(input.value) ? input.value : '';
+    const f = editing();
+    if (!f || f.card.due === due) return;
+    updateCard(c => {
+      c.due = due;
+      if (!c.due) { c.time = ''; $('card-time').value = ''; }   // emptied on purpose: no time either
+    });
+  }
+  $('card-due').addEventListener('input', onDueEdit);
+  $('card-due').addEventListener('change', onDueEdit);
+  $('card-due').addEventListener('blur', e => showDueWarning(e.target.validity.badInput));
   $('card-time').addEventListener('change', e => updateCard(c => {
     c.time = TIME_RE.test(e.target.value) ? e.target.value : '';
     if (c.time && !c.due) { c.due = localDate(); $('card-due').value = c.due; }   // a time alone means today
@@ -580,6 +613,7 @@
   $('card-due-clear').addEventListener('click', () => updateCard(c => {
     c.due = ''; c.time = '';
     $('card-due').value = ''; $('card-time').value = '';
+    showDueWarning(false);
   }));
   $('card-bucket').addEventListener('change', e => updateCard((c, f) => {
     const to = findBucket(e.target.value);
@@ -748,12 +782,232 @@
     renderEditorLabels();
   });
 
+  // ── Calendar view ──────────────────────────────────────────────────────────
+  // Every task with a due date on a month grid (weeks start on sunday). Click
+  // a task to edit it, click a day for its full list (and to add a task on
+  // it), drag a task onto another day to move its due date. Tasks are still
+  // the board's tasks: this is just another way of looking at them.
+  const VIEW_KEY = 'scheduleView';      // which view was open last (this device only)
+  const calEl = $('calendar');
+  const dayDlg = $('day-dialog');
+  const viewBtn = $('toggle-view');
+  const MAX_CHIPS = 2;                  // tasks that fit in a day square; more shows "+N more"
+  let view = 'board';
+  try { if (localStorage.getItem(VIEW_KEY) === 'calendar') view = 'calendar'; } catch (_) { /* storage off */ }
+  let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  let dayOpen = null;                   // 'YYYY-MM-DD' the day dialog shows
+  let calDrag = null;                   // id of the task being dragged to another day
+
+  function setView(next) {
+    view = next === 'calendar' ? 'calendar' : 'board';
+    try { localStorage.setItem(VIEW_KEY, view); } catch (_) { /* storage off */ }
+    const cal = view === 'calendar';
+    boardEl.classList.toggle('hidden', cal);
+    calEl.classList.toggle('hidden', !cal);
+    // the button shows where it takes you: a calendar from the board, buckets from the calendar
+    viewBtn.querySelector('use').setAttribute('href', cal ? '#i-board' : '#i-calendar');
+    viewBtn.setAttribute('aria-label', cal ? 'board' : 'calendar');
+    viewBtn.title = cal ? 'back to the buckets' : 'see your tasks on a calendar';
+    composer = null;
+    render();
+  }
+  viewBtn.addEventListener('click', () => setView(view === 'calendar' ? 'board' : 'calendar'));
+
+  /** Dated tasks by day ('YYYY-MM-DD' -> [{ card, bucket }]), plus how many have no date. */
+  function tasksByDay() {
+    const days = new Map();
+    let undated = 0;
+    for (const bucket of board.buckets) {
+      for (const card of bucket.cards) {
+        if (!card.due) { undated++; continue; }
+        if (!days.has(card.due)) days.set(card.due, []);
+        days.get(card.due).push({ card, bucket });
+      }
+    }
+    // within a day: still-to-do first, then by time (no time goes last)
+    for (const list of days.values()) {
+      list.sort((a, b) => (a.card.done - b.card.done) || (a.card.time || '99').localeCompare(b.card.time || '99'));
+    }
+    return { days, undated };
+  }
+
+  function chipHTML(card, now) {
+    const l = card.labels.map(labelById).find(Boolean);       // colored by its first label
+    const due = dueInfo(card, now);
+    const state = card.done ? ' is-done' : due && due.state === 'late' ? ' is-late' : '';
+    const tip = card.title + (card.time ? ` (${fmtTime(card.time)})` : '') + (card.done ? ', done' : '');
+    return `<span class="cal-chip${state}"${l ? ` style="${labelStyle(l)}"` : ''} draggable="true" data-chip="${esc(card.id)}" title="${esc(tip)}">` +
+      `${card.time ? `<span class="cal-time">${fmtTime(card.time)}</span>` : ''}${esc(card.title)}</span>`;
+  }
+
+  function renderCalendar() {
+    const { days, undated } = tasksByDay();
+    const y = calMonth.getFullYear(), m = calMonth.getMonth();
+    $('cal-month').textContent = `${MONTH_NAMES[m]}${y !== new Date().getFullYear() ? ' ' + y : ''}`;
+    const now = new Date();
+    const today = localDate(now);
+    const lead = new Date(y, m, 1).getDay();                   // days of last month before the 1st
+    let html = DAYS.map(d => `<div class="cal-dow">${d}</div>`).join('');
+    for (let i = 0; i < 42; i++) {                             // always 6 weeks, so the grid never jumps
+      const d = new Date(y, m, 1 - lead + i);
+      const iso = localDate(d);
+      const items = days.get(iso) || [];
+      const shown = items.length > MAX_CHIPS ? items.slice(0, MAX_CHIPS - 1) : items;
+      const more = items.length - shown.length;
+      const cls = 'cal-day' + (d.getMonth() !== m ? ' is-other' : '') + (iso === today ? ' is-today' : '');
+      const name = `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+      html += `<div class="${cls}" data-date="${iso}" role="button" tabindex="0" aria-label="${name}: ${items.length} task${items.length === 1 ? '' : 's'}">` +
+        `<span class="cal-num">${d.getDate()}</span>` +
+        shown.map(x => chipHTML(x.card, now)).join('') +
+        (more ? `<span class="cal-more">+${more} more</span>` : '') +
+        '</div>';
+    }
+    $('cal-grid').innerHTML = html;
+    const note = $('cal-note');
+    note.classList.toggle('hidden', !undated);
+    note.textContent = `${undated} task${undated === 1 ? ' has' : 's have'} no due date, so ${undated === 1 ? "it isn't" : "they aren't"} on the calendar.`;
+  }
+
+  function shiftMonth(n) {
+    calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1);
+    renderCalendar();
+  }
+  $('cal-prev').addEventListener('click', () => shiftMonth(-1));
+  $('cal-next').addEventListener('click', () => shiftMonth(1));
+  $('cal-today').addEventListener('click', () => {
+    calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    renderCalendar();
+  });
+  // mouse wheel over the grid flips months
+  let wheelAt = 0;
+  $('cal-grid').addEventListener('wheel', e => {
+    if (e.ctrlKey || !e.deltaY) return;
+    e.preventDefault();
+    if (e.timeStamp - wheelAt < 250) return;                   // one notch, one month
+    wheelAt = e.timeStamp;
+    shiftMonth(e.deltaY > 0 ? 1 : -1);
+  }, { passive: false });
+
+  calEl.addEventListener('click', e => {
+    const chip = e.target.closest('[data-chip]');
+    if (chip) { openEditor(chip.dataset.chip); return; }
+    const day = e.target.closest('.cal-day');
+    if (day) openDay(day.dataset.date);
+  });
+  calEl.addEventListener('keydown', e => {
+    const day = e.target.classList && e.target.classList.contains('cal-day') ? e.target : null;
+    if (day && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDay(day.dataset.date); }
+  });
+
+  // Drag a task to another day. The model only changes on drop.
+  calEl.addEventListener('dragstart', e => {
+    const chip = e.target.closest && e.target.closest('[data-chip]');
+    if (!chip) return;
+    calDrag = chip.dataset.chip;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData(DRAG_TYPE, calDrag);
+    chip.addEventListener('dragend', endCalDrag, { once: true });
+    setTimeout(() => { if (calDrag) chip.classList.add('is-dragging'); }, 0);   // after the drag picture is taken
+  });
+  calEl.addEventListener('dragover', e => {
+    if (!calDrag) return;                                      // ignore files etc. from outside
+    const day = e.target.closest('.cal-day');
+    calEl.querySelectorAll('.cal-day.is-drop').forEach(el => { if (el !== day) el.classList.remove('is-drop'); });
+    if (!day) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    day.classList.add('is-drop');
+  });
+  calEl.addEventListener('drop', e => {
+    if (!calDrag) return;
+    e.preventDefault();
+    const day = e.target.closest('.cal-day');
+    const f = findCard(calDrag);
+    if (day && f && f.card.due !== day.dataset.date) {
+      f.card.due = day.dataset.date;                           // keeps its time of day
+      save();
+    }
+    endCalDrag();
+  });
+  function endCalDrag() {
+    if (!calDrag) return;
+    calDrag = null;
+    render();
+  }
+
+  // ── One day's tasks (dialog) ──
+  function openDay(iso) {
+    dayOpen = iso;
+    $('day-add-title').value = '';
+    renderDay();
+    showDialog(dayDlg);
+  }
+
+  function renderDay() {
+    if (!dayOpen) return;
+    const d = parseLocalDate(dayOpen);
+    $('day-heading').textContent = `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}` +
+      (d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : '');
+    const now = new Date();
+    const items = tasksByDay().days.get(dayOpen) || [];
+    $('day-list').innerHTML = items.length
+      ? items.map(({ card, bucket }) => {
+          const due = dueInfo(card, now);
+          const late = !card.done && due && due.state === 'late';
+          const labels = card.labels.map(labelById).filter(Boolean)
+            .map(l => `<span class="lbl" style="${labelStyle(l)}">${esc(l.name)}</span>`).join('');
+          return `<li class="day-item${card.done ? ' is-done' : ''}${late ? ' is-late' : ''}" data-card="${esc(card.id)}">` +
+            `<button type="button" class="day-check" data-toggle aria-pressed="${card.done}" title="mark ${card.done ? 'not done' : 'done'}"><svg class="ico ico--xs"><use href="#i-check" /></svg></button>` +
+            `<button type="button" class="day-open" data-open title="edit this task">` +
+              `<span class="day-title">${esc(card.title)}</span>` +
+              `<span class="day-meta">${card.time ? `<span class="day-time">${fmtTime(card.time)}</span>` : ''}` +
+              `<span class="day-bucket">in ${esc(bucket.name)}</span>${labels}</span>` +
+            `</button></li>`;
+        }).join('')
+      : '<li class="empty">nothing on this day yet.</li>';
+  }
+
+  $('day-list').addEventListener('click', e => {
+    const li = e.target.closest('li[data-card]');
+    const f = li && findCard(li.dataset.card);
+    if (!f) return;
+    if (e.target.closest('[data-toggle]')) {
+      f.card.done = !f.card.done;
+      save();
+      render();
+      const again = $('day-list').querySelector(`li[data-card="${CSS.escape(f.card.id)}"] [data-toggle]`);
+      if (again) again.focus();
+    } else if (e.target.closest('[data-open]')) {
+      openEditor(f.card.id);                                   // opens on top; this list redraws when it closes
+    }
+  });
+
+  // new tasks from the calendar go in the first bucket, due that day
+  $('day-add').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = $('day-add-title');
+    const title = input.value.trim().replace(/\s+/g, ' ');
+    if (!title || !dayOpen) { input.focus(); return; }
+    let bucket = board.buckets[0];
+    if (!bucket) {
+      bucket = { id: uid(), name: 'to do', cards: [] };
+      board.buckets.push(bucket);
+    }
+    bucket.cards.push(newCard(title, { due: dayOpen }));
+    save();
+    input.value = '';
+    render();
+    input.focus();
+  });
+
+  dayDlg.addEventListener('close', () => { dayOpen = null; });
+
   // ── Dialog plumbing ────────────────────────────────────────────────────────
   // (schedule.css switches the window-drag top bar off while one is open.)
   function showDialog(dlg) {
     if (!dlg.open) dlg.showModal();
   }
-  [cardDlg, labelsDlg].forEach(dlg => {
+  [cardDlg, labelsDlg, dayDlg].forEach(dlg => {
     dlg.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); });
     // click on the dimmed backdrop closes (only if the press started there too,
     // so dragging a text selection out of a field doesn't)
@@ -768,7 +1022,7 @@
 
   // ── Keep due badges current ────────────────────────────────────────────────
   // "today" turns "late" once its time passes, and the day rolls over at midnight.
-  const busy = () => drag || boardEl.querySelector('.bucket-name-input');
+  const busy = () => drag || calDrag || boardEl.querySelector('.bucket-name-input');
   setInterval(() => { if (!busy()) render(); }, 60 * 1000);
   window.addEventListener('focus', () => { if (!busy()) render(); });
   // The timer window writes logged time into the board. Always take the new
@@ -781,5 +1035,5 @@
     if (cardDlg.open) { renderEditorBuckets(); renderEditorLabels(); }
   });
 
-  render();
+  setView(view);                        // draws the page
 })();

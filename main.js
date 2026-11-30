@@ -40,7 +40,7 @@ const BASE_SIZE = 480;
 // Windows (except the John popup) can have a wood frame this wide around the
 // page (theme.css --frame). With it on, windows are 2 x FRAME bigger than
 // their layout, so the pages inside keep their exact size. Toggled in settings.
-const FRAME = 14;
+const FRAME = 8;
 const WINDOW_SIZES = { small: 1, medium: 1.25, large: 1.5 };
 const DEFAULT_WINDOW_SIZE = 'small';
 // The main window is this much taller than its layout: a strip across the top
@@ -50,6 +50,18 @@ const TITLEBAR = 24;
 // small bust plus the tallest/widest hat. Only John himself catches the mouse.
 const BUDDY_SIZE = { width: 96, height: 136 };
 const BUDDY_MARGIN = 16;
+// Throwing John: let go while moving and he glides on, bouncing off screen
+// edges, until friction stops him. Speeds in screen px per second.
+const FLING = {
+  sampleMs: 80,        // release speed = cursor movement over this last stretch of the drag
+  minSpeed: 400,       // slower than this on release: just put him down
+  maxSpeed: 4500,
+  drag: 2.2,           // exponential slow-down per second (air/floor friction)
+  decel: 250,          // plus a steady slow-down, so he comes to a clean stop
+  stopSpeed: 25,       // below this he's stopped
+  bounce: 0.55,        // speed kept after hitting a screen edge
+  ouchSpeed: 350,      // hitting an edge at least this fast makes him wince (> <)
+};
 // Speech bubble window: fixed width, height fits the line (bubble.html reports it).
 const BUBBLE_WIDTH = 210;
 const BUBBLE_GUESS_HEIGHT = 110;      // to decide above/below before the text is known
@@ -72,9 +84,13 @@ let lastBurnoutScore = 0;
 let windowSize = DEFAULT_WINDOW_SIZE;
 let frameOn = true;                   // wood window frame (settings)
 let dialogueOn = true;                // John's speech bubbles (settings)
+let buddyOn = true;                   // desktop John shown at all (settings)
+let bounceOn = true;                  // throwing him sends him flying (settings)
+let floatOn = true;                   // his gentle idle bob (settings)
 let buddyPos = null;                  // where desktop John was left ({x, y}, screen px)
 let buddyTop = 40;                    // layout px from his window's top to the top of his head/hat
-let buddyDrag = null;                 // { dx, dy, timer, moved } while he's being dragged
+let buddyDrag = null;                 // { dx, dy, timer, moved, samples } while he's being dragged
+let buddyFling = null;                // { x, y, vx, vy, last, timer } while he's flying after a throw
 let mainZoom = 1;                     // zoom actually applied (smaller if the screen is)
 
 /** Frame width in layout px (0 when the frame is off). */
@@ -115,11 +131,17 @@ function loadWindowPrefs() {
   windowSize = WINDOW_SIZES[data && data.size] ? data.size : DEFAULT_WINDOW_SIZE;
   frameOn = !(data && data.frame === false);
   dialogueOn = !(data && data.dialogue === false);
+  buddyOn = !(data && data.buddyShown === false);
+  bounceOn = !(data && data.bounce === false);
+  floatOn = !(data && data.float === false);
   const b = data && data.buddy;
   buddyPos = b && Number.isFinite(b.x) && Number.isFinite(b.y) ? { x: Math.round(b.x), y: Math.round(b.y) } : null;
 }
 function saveWindowPrefs() {
-  const body = JSON.stringify({ size: windowSize, frame: frameOn, dialogue: dialogueOn, buddy: buddyPos });
+  const body = JSON.stringify({
+    size: windowSize, frame: frameOn, dialogue: dialogueOn, buddyShown: buddyOn, bounce: bounceOn, float: floatOn,
+    buddy: buddyPos,
+  });
   fs.promises.writeFile(windowPrefsPath(), body, 'utf8').catch((err) => {
     console.warn('[main] could not save window prefs:', err.message);
   });
@@ -282,6 +304,7 @@ function resizeOtherWindows() {
   }
   if (buddyWindow && !buddyWindow.isDestroyed()) {
     closeBubble();
+    stopBuddyFling(false);
     // John stands at the bottom middle of his window: keep him standing there
     const old = buddyWindow.getBounds();
     const { width, height } = buddySize();
@@ -356,7 +379,7 @@ function buddyBounds() {
 }
 
 function createBuddy() {
-  if (shuttingDown) return null;
+  if (shuttingDown || !buddyOn) return null;
   if (buddyWindow && !buddyWindow.isDestroyed()) return buddyWindow;
   const win = floatingWindow(buddyBounds(), 'John');
   buddyWindow = win;
@@ -368,6 +391,7 @@ function createBuddy() {
   win.on('closed', () => {
     if (buddyWindow === win) buddyWindow = null;
     stopBuddyDrag();
+    stopBuddyFling(false);
     closeBubble();
   });
   return win;
@@ -382,9 +406,13 @@ function startBuddyDrag() {
   const win = buddyWindow;
   if (!win || win.isDestroyed()) return;
   stopBuddyDrag();
+  stopBuddyFling(false);                     // caught him mid-flight
   const cursor = screen.getCursorScreenPoint();
   const start = win.getBounds();
-  const drag = { dx: cursor.x - start.x, dy: cursor.y - start.y, x: start.x, y: start.y, moved: false, timer: null };
+  const drag = {
+    dx: cursor.x - start.x, dy: cursor.y - start.y, x: start.x, y: start.y, moved: false, timer: null,
+    samples: [{ t: performance.now(), x: cursor.x, y: cursor.y }],   // recent cursor positions, for the throw
+  };
   buddyDrag = drag;
   drag.timer = setInterval(stepBuddyDrag, 50);
 }
@@ -397,6 +425,10 @@ function stepBuddyDrag() {
     return;
   }
   const p = screen.getCursorScreenPoint();
+  // every tick counts, even standing still: holding him still, then letting go, is no throw
+  const now = performance.now();
+  drag.samples.push({ t: now, x: p.x, y: p.y });
+  while (drag.samples.length > 2 && now - drag.samples[1].t > FLING.sampleMs) drag.samples.shift();
   const x = p.x - drag.dx, y = p.y - drag.dy;
   if (x === drag.x && y === drag.y) return;
   drag.x = x;
@@ -415,16 +447,118 @@ function stopBuddyDrag() {
   buddyDrag = null;
   const win = buddyWindow;
   if (!drag.moved || !win || win.isDestroyed()) return drag.moved;
+  const { vx, vy } = releaseVelocity(drag.samples);
+  if (!shuttingDown && bounceOn && Math.hypot(vx, vy) >= FLING.minSpeed) {
+    startBuddyFling(vx, vy);                 // thrown: he lands (and is saved) when he stops
+    return true;
+  }
+  settleBuddy();
+  return true;
+}
+
+/** Put him down inside the screen and remember the spot. */
+function settleBuddy() {
+  const win = buddyWindow;
+  if (!win || win.isDestroyed()) return;
   const b = keepOnScreen(win.getBounds());   // never leave him half off-screen
   win.setBounds(b);
   buddyPos = { x: b.x, y: b.y };
   saveWindowPrefs();
-  return true;
+}
+
+/** Cursor speed (px/s) over the last bit of the drag, capped. */
+function releaseVelocity(samples) {
+  const last = samples[samples.length - 1];
+  let first = last;
+  for (let i = samples.length - 1; i >= 0 && last.t - samples[i].t <= FLING.sampleMs; i--) first = samples[i];
+  const dt = (last.t - first.t) / 1000;
+  if (dt < 0.012) return { vx: 0, vy: 0 };   // too short to tell
+  let vx = (last.x - first.x) / dt, vy = (last.y - first.y) / dt;
+  const speed = Math.hypot(vx, vy);
+  if (speed > FLING.maxSpeed) { vx *= FLING.maxSpeed / speed; vy *= FLING.maxSpeed / speed; }
+  return { vx, vy };
+}
+
+// Flying: like dragging, buddy.html sends a tick every screen frame while he's
+// in the air (buddy-fling-step); the slow timer is the backup. Each step moves
+// him by the time actually passed, so the throw is the same at any frame rate.
+function startBuddyFling(vx, vy) {
+  const win = buddyWindow;
+  if (!win || win.isDestroyed()) return;
+  stopBuddyFling(false);
+  closeBubble();
+  const b = win.getBounds();
+  buddyFling = { x: b.x, y: b.y, vx, vy, last: performance.now(), timer: setInterval(stepBuddyFling, 50) };
+  win.webContents.send('buddy-fling', true);
+}
+
+const onAnyScreen = (px, py) => screen.getAllDisplays().some(({ workArea: a }) =>
+  px >= a.x && px < a.x + a.width && py >= a.y && py < a.y + a.height);
+
+/** One physics step; returns his speed for the page (or null once he's landed). */
+function stepBuddyFling() {
+  const f = buddyFling;
+  if (!f) return null;
+  const win = buddyWindow;
+  if (!win || win.isDestroyed()) { stopBuddyFling(false); return null; }
+  const now = performance.now();
+  const dt = Math.min((now - f.last) / 1000, 0.05);   // a hiccup doesn't teleport him
+  if (dt <= 0) return { vx: f.vx, vy: f.vy };
+  f.last = now;
+
+  // friction
+  const speed = Math.hypot(f.vx, f.vy);
+  const slowed = Math.max(0, speed * Math.exp(-FLING.drag * dt) - FLING.decel * dt);
+  const k = speed ? slowed / speed : 0;
+  f.vx *= k;
+  f.vy *= k;
+
+  // move, bouncing off any screen edge that has no other screen past it
+  // (work areas: the taskbar/dock counts as an edge too)
+  const { width, height } = buddySize();
+  let x = f.x + f.vx * dt, y = f.y + f.vy * dt;
+  const cx = x + width / 2, cy = y + height / 2;
+  const a = screen.getDisplayNearestPoint({ x: Math.round(cx), y: Math.round(cy) }).workArea;
+  const vx0 = f.vx, vy0 = f.vy;
+  if (x < a.x && !onAnyScreen(x, cy)) {
+    x = a.x; f.vx = Math.abs(f.vx) * FLING.bounce;
+  } else if (x + width > a.x + a.width && !onAnyScreen(x + width - 1, cy)) {
+    x = a.x + a.width - width; f.vx = -Math.abs(f.vx) * FLING.bounce;
+  }
+  if (y < a.y && !onAnyScreen(cx, y)) {
+    y = a.y; f.vy = Math.abs(f.vy) * FLING.bounce;
+  } else if (y + height > a.y + a.height && !onAnyScreen(cx, y + height - 1)) {
+    y = a.y + a.height - height; f.vy = -Math.abs(f.vy) * FLING.bounce;
+  }
+  f.x = x;
+  f.y = y;
+  win.setBounds({ x: Math.round(x), y: Math.round(y), width, height });
+  // how hard he hit: his speed into whichever edge he bounced off
+  const impact = Math.max(f.vx !== vx0 ? Math.abs(vx0) : 0, f.vy !== vy0 ? Math.abs(vy0) : 0);
+  if (impact >= FLING.ouchSpeed) win.webContents.send('buddy-ouch');
+
+  if (Math.hypot(f.vx, f.vy) < FLING.stopSpeed) {
+    stopBuddyFling(true);
+    return null;
+  }
+  return { vx: f.vx, vy: f.vy };
+}
+
+/** He stopped (land = true: settle and save the spot) or was caught/closed. */
+function stopBuddyFling(land) {
+  const f = buddyFling;
+  if (!f) return;
+  clearInterval(f.timer);
+  buddyFling = null;
+  const win = buddyWindow;
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('buddy-fling', false);
+  if (land) settleBuddy();
 }
 
 /** Put John back where he belongs after the screens changed (e.g. a monitor unplugged). */
 function relayoutBuddy() {
-  if (!buddyWindow || buddyWindow.isDestroyed() || buddyDrag) return;
+  if (!buddyWindow || buddyWindow.isDestroyed() || buddyDrag || buddyFling) return;
   const old = buddyWindow.getBounds();
   const b = buddyBounds();
   // this also fires for small things (taskbar auto-hiding): leave him and his bubble alone then
@@ -445,7 +579,7 @@ function closeBubble() {
  * Nothing when dialogue is off in settings.
  */
 function buddySay() {
-  if (shuttingDown || !dialogueOn) return;
+  if (shuttingDown || !dialogueOn || !buddyOn || buddyFling) return;   // no talking mid-air (or while hidden)
   const buddy = createBuddy();
   if (!buddy) return;
   closeBubble();
@@ -476,11 +610,36 @@ function placeBubble(win, layoutHeight) {
   win.showInactive();
 }
 
-function setDialogue(on) {
-  dialogueOn = !!on;
+// ── Desktop John settings (settings.html "desktop john") ──
+function buddyPrefs() {
+  return { visible: buddyOn, dialogue: dialogueOn, bounce: bounceOn, float: floatOn };
+}
+function setBuddyPref(key, on) {
+  on = on === true;
+  if (key === 'dialogue') {
+    dialogueOn = on;
+    if (!on) closeBubble();
+  } else if (key === 'visible') {
+    buddyOn = on;
+    if (on) {
+      createBuddy();
+    } else {                                   // put him away: the window goes, his spot is kept
+      stopBuddyDrag();
+      stopBuddyFling(false);
+      closeBubble();
+      if (buddyWindow && !buddyWindow.isDestroyed()) buddyWindow.close();
+    }
+  } else if (key === 'bounce') {
+    bounceOn = on;
+    if (!on) stopBuddyFling(true);             // mid-flight: he lands right there
+  } else if (key === 'float') {
+    floatOn = on;
+    if (buddyWindow && !buddyWindow.isDestroyed()) buddyWindow.webContents.send('buddy-float', on);
+  } else {
+    return buddyPrefs();
+  }
   saveWindowPrefs();
-  if (!dialogueOn) closeBubble();
-  return dialogueOn;
+  return buddyPrefs();
 }
 
 /** Higher burnout score -> John checks in more often: 0-19 -> 5h ... 80-99 -> 1h, 100 -> 30min. */
@@ -609,6 +768,7 @@ ipcMain.on('buddy-drag-move', (event) => { if (fromBuddy(event)) stepBuddyDrag()
 // The page can't tell a drag from a click by itself (the window moves under
 // the cursor), so main.js says whether he moved.
 ipcMain.handle('buddy-drag-end', (event) => ({ moved: fromBuddy(event) ? stopBuddyDrag() : false }));
+ipcMain.handle('buddy-fling-step', (event) => (fromBuddy(event) ? stepBuddyFling() : null));
 // Double-click: the main window comes back on whatever page it was on.
 ipcMain.on('buddy-open', (event) => { if (fromBuddy(event)) showMainWindow(); });
 // Poking him (desktop John, or John on the home page) makes him talk.
@@ -617,8 +777,8 @@ ipcMain.on('bubble-size', (event, height) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win && win === bubbleWindow) placeBubble(win, height);
 });
-ipcMain.handle('buddy-get-dialogue', () => ({ dialogue: dialogueOn }));
-ipcMain.handle('buddy-set-dialogue', (_event, on) => ({ dialogue: setDialogue(on === true) }));
+ipcMain.handle('buddy-get-prefs', () => buddyPrefs());
+ipcMain.handle('buddy-set-pref', (_event, req) => setBuddyPref(req && String(req.key), !!(req && req.on === true)));
 
 ipcMain.on('burnout-score', (_event, score) => {
   const n = Number(score);
@@ -683,6 +843,8 @@ if (squirrelEvent || !app.requestSingleInstanceLock()) {
     mascotTimer = null;
     if (buddyDrag) clearInterval(buddyDrag.timer);
     buddyDrag = null;
+    if (buddyFling) clearInterval(buddyFling.timer);
+    buddyFling = null;
     tracker.stop();
     musicPlayer.dispose();
   });

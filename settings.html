@@ -32,6 +32,16 @@
       outline: 3px dashed var(--pink-dark);
       outline-offset: 3px;
     }
+    /* desktop john: one row per option, its words on the left, on/off on the right */
+    .opt-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 2px dashed var(--line-soft); }
+    .panel > p + .opt-row { border-top: 0; padding-top: 0; }
+    .opt-text { flex: 1; min-width: 0; }
+    .opt-text h3 { margin-bottom: 3px; }
+    .opt-text .hint { margin: 0; line-height: 1.3; }
+    .opt-row .chip-row { flex: 0 0 auto; }
+    .opt-row .chip-pick { min-width: 64px; }
+    .opt-row.is-off .opt-text { opacity: 0.5; }   /* nothing to set while he's hidden */
+
     .rule-actions { display: flex; align-items: flex-start; gap: 10px; }
     .rule-actions .chip-row { flex: 1; }
 
@@ -107,14 +117,54 @@
       <div id="frame-notice" class="notice" role="status"></div>
     </section>
 
-    <section class="panel">
-      <h2>john's dialogue</h2>
-      <p class="hint">desktop john chats now and then, and when you poke him. turn it off and he just chills there quietly. (drag him anywhere, double-click him to open this window.)</p>
-      <div class="chip-row" id="dialogue-picks" role="radiogroup" aria-label="john's dialogue">
-        <label class="btn btn--sm chip-pick"><input type="radio" name="dialogue" value="on" />on</label>
-        <label class="btn btn--sm chip-pick"><input type="radio" name="dialogue" value="off" />off</label>
+    <section class="panel" id="john-panel">
+      <h2>desktop john</h2>
+      <p class="hint">the little john who hangs out on your desktop. drag him anywhere, double-click him to open this window.</p>
+
+      <div class="opt-row">
+        <div class="opt-text">
+          <h3>show him</h3>
+          <p class="hint">hide him and he takes a break, check-ins too. his spot is saved for when he's back.</p>
+        </div>
+        <div class="chip-row" data-pref="visible" role="radiogroup" aria-label="show desktop john">
+          <label class="btn btn--sm chip-pick"><input type="radio" name="john-visible" value="on" />show</label>
+          <label class="btn btn--sm chip-pick"><input type="radio" name="john-visible" value="off" />hide</label>
+        </div>
       </div>
-      <div id="dialogue-notice" class="notice" role="status"></div>
+
+      <div class="opt-row">
+        <div class="opt-text">
+          <h3>dialogue</h3>
+          <p class="hint">he chats now and then, and when you poke him. off: he just chills there quietly.</p>
+        </div>
+        <div class="chip-row" data-pref="dialogue" role="radiogroup" aria-label="john's dialogue">
+          <label class="btn btn--sm chip-pick"><input type="radio" name="john-dialogue" value="on" />on</label>
+          <label class="btn btn--sm chip-pick"><input type="radio" name="john-dialogue" value="off" />off</label>
+        </div>
+      </div>
+
+      <div class="opt-row">
+        <div class="opt-text">
+          <h3>bouncing</h3>
+          <p class="hint">throw him and he flies, bouncing off the screen edges. off: he stays right where you drop him.</p>
+        </div>
+        <div class="chip-row" data-pref="bounce" role="radiogroup" aria-label="john bouncing">
+          <label class="btn btn--sm chip-pick"><input type="radio" name="john-bounce" value="on" />on</label>
+          <label class="btn btn--sm chip-pick"><input type="radio" name="john-bounce" value="off" />off</label>
+        </div>
+      </div>
+
+      <div class="opt-row">
+        <div class="opt-text">
+          <h3>floating</h3>
+          <p class="hint">he gently bobs up and down while he hangs out. off: he stands perfectly still.</p>
+        </div>
+        <div class="chip-row" data-pref="float" role="radiogroup" aria-label="john floating">
+          <label class="btn btn--sm chip-pick"><input type="radio" name="john-float" value="on" />on</label>
+          <label class="btn btn--sm chip-pick"><input type="radio" name="john-float" value="off" />off</label>
+        </div>
+      </div>
+      <div id="john-notice" class="notice" role="status"></div>
     </section>
 
     <section class="panel" id="music-accounts">

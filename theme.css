@@ -100,7 +100,7 @@
   --radius-sm:   4px;
   --lift:        5px;       /* height of the button under-layer */
   --gutter:      16px;
-  --frame:       14px;      /* wood window frame; main.js FRAME must match */
+  --frame:       8px;       /* wood window frame; main.js FRAME must match */
   --titlebar:    0px;       /* main window's top strip (html.has-titlebar below) */
 }
 
@@ -119,7 +119,7 @@ html, body {
    <html class="no-frame">. */
 html:not(.no-frame) {
   border: var(--frame) solid #5c3417;
-  border-image: url('img/frame.svg') 14 round;
+  border-image: url('img/frame.svg') 8 stretch;
   background: #5c3417;
   overflow: hidden;
   -webkit-app-region: drag;
@@ -163,10 +163,17 @@ html.has-titlebar { --titlebar: 24px; overflow: hidden; }   /* main.js TITLEBAR 
   -webkit-app-region: drag;               /* drag the window by it too */
   user-select: none;
 }
-/* with the wood frame on, the strip is one more plank of it */
+/* with the wood frame on, the strip is part of its top edge: it covers the
+   frame's dark inner line there (2px up and out) and draws that line along
+   its own bottom instead, so the page gets one outline all the way round */
 html:not(.no-frame) #jm-titlebar {
-  background: #96612f;
-  box-shadow: inset 0 -2px 0 #24140a, inset 0 2px 0 #a56d39;
+  top: calc(var(--frame) - 2px);
+  left: calc(var(--frame) - 2px);
+  right: calc(var(--frame) - 2px);
+  height: calc(var(--titlebar) + 2px);
+  padding-right: 8px;
+  background: #a56d39;
+  box-shadow: inset 0 -2px 0 #5c3417;
 }
 /* Minimize: a small two-layer key with a "_" on it. The button itself never
    moves (so clicks always land); its face lifts on hover and presses down. */

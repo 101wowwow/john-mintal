@@ -31,6 +31,18 @@
     <symbol id="i-hourglass" viewBox="0 0 7 7">
       <path d="M0 0h7v1H0zM0 6h7v1H0zM1 1h1v1H1zM5 1h1v1H5zM2 2h3v1H2zM3 3h1v1H3zM2 4h1v1H2zM4 4h1v1H4zM1 5h5v1H1z" />
     </symbol>
+    <symbol id="i-calendar" viewBox="0 0 9 9">
+      <path d="M2 0h1v1H2zM6 0h1v1H6zM0 1h9v2H0zM0 3h1v5H0zM8 3h1v5H8zM0 8h9v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM2 6h1v1H2zM4 6h1v1H4z" />
+    </symbol>
+    <symbol id="i-board" viewBox="0 0 8 8">
+      <path d="M0 0h2v8H0zM3 0h2v5H3zM6 0h2v6H6z" />
+    </symbol>
+    <symbol id="i-left" viewBox="0 0 5 8">
+      <path d="M3 0h2v1H3zM2 1h2v1H2zM1 2h2v1H1zM0 3h2v2H0zM1 5h2v1H1zM2 6h2v1H2zM3 7h2v1H3z" />
+    </symbol>
+    <symbol id="i-right" viewBox="0 0 5 8">
+      <path d="M0 0h2v1H0zM1 1h2v1H1zM2 2h2v1H2zM3 3h2v2H3zM2 5h2v1H2zM1 6h2v1H1zM0 7h2v1H0z" />
+    </symbol>
     <symbol id="i-clock" viewBox="0 0 7 7">
       <path d="M2 0h3v1H2zM1 1h1v1H1zM5 1h1v1H5zM0 2h1v3H0zM6 2h1v3H6zM1 5h1v1H1zM5 5h1v1H5zM2 6h3v1H2zM3 2h1v2H3zM4 3h1v1H4z" />
     </symbol>
@@ -40,11 +52,39 @@
     <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
     <h1>schedule</h1>
     <div class="topbar-extra">
+      <button type="button" class="btn btn--sm btn--sky view-btn" id="toggle-view" title="see your tasks on a calendar" aria-label="calendar"><svg class="ico"><use href="#i-calendar" /></svg></button>
       <button type="button" class="btn btn--sm btn--pink" id="open-labels">labels</button>
     </div>
   </header>
 
   <main class="board" id="board" aria-label="Task buckets"></main>
+
+  <!-- ── Calendar view: every task with a due date, by month ──────────── -->
+  <main class="calendar hidden" id="calendar" aria-label="Calendar">
+    <div class="cal-nav">
+      <button type="button" class="flat-btn cal-arrow" id="cal-prev" title="previous month"><svg class="ico ico--xs"><use href="#i-left" /></svg></button>
+      <h2 id="cal-month" aria-live="polite"></h2>
+      <button type="button" class="flat-btn cal-arrow" id="cal-next" title="next month"><svg class="ico ico--xs"><use href="#i-right" /></svg></button>
+      <button type="button" class="btn btn--sm" id="cal-today">today</button>
+    </div>
+    <div class="cal-grid" id="cal-grid"></div>
+    <p class="cal-note hidden" id="cal-note"></p>
+  </main>
+
+  <!-- ── One day of the calendar ──────────────────────────────────────── -->
+  <dialog id="day-dialog" class="sheet" aria-labelledby="day-heading">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2 id="day-heading"></h2>
+        <button type="button" class="btn btn--icon btn--sm x-btn" data-close title="Close"><svg class="ico ico--xs"><use href="#i-x" /></svg></button>
+      </div>
+      <ul class="day-list" id="day-list"></ul>
+      <form class="day-add" id="day-add">
+        <input type="text" id="day-add-title" maxlength="200" placeholder="add a task on this day..." aria-label="New task title" />
+        <button type="submit" class="btn btn--sm btn--mint"><svg class="ico ico--xs"><use href="#i-plus" /></svg><span>add</span></button>
+      </form>
+    </div>
+  </dialog>
 
   <!-- ── Task editor ──────────────────────────────────────────────────── -->
   <dialog id="card-dialog" class="sheet" aria-labelledby="card-title">
@@ -81,6 +121,7 @@
           <input type="time" id="card-time" aria-label="Due time (optional)" />
           <button type="button" class="btn btn--sm" id="card-due-clear">clear</button>
         </div>
+        <p class="due-warn hidden" id="card-due-warn" role="alert">that date doesn't exist (like 11/31: november only has 30 days). fix the day and it'll save.</p>
       </div>
 
       <div class="field">

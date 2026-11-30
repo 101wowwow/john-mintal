@@ -10,6 +10,7 @@ body.board-page {
   font-variant-ligatures: none;        /* Pixelify's "fi" ligature reads like an A */
 }
 .board-page .topbar { margin: 0; flex: 0 0 auto; }
+.view-btn { width: 40px; padding: 0; }   /* calendar / board switch: icon only */
 
 .sprite-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .ico {
@@ -294,7 +295,147 @@ body.is-dragging .bucket-head { cursor: grabbing; }
 .bucket-add:hover { background: var(--paper); }
 .board-end { flex: 0 0 1px; align-self: stretch; }   /* keeps the right gutter when scrolled */
 
-/* ── Dialogs (task editor + label manager) ───────────────────────────── */
+/* ── Calendar view ────────────────────────────────────────────────────── */
+/* Fills the window under the top bar like the board: month bar, then a
+   7 x 6 grid whose rows share whatever height is left. */
+.calendar {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px var(--gutter) 8px;
+}
+.cal-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.cal-nav h2 { flex: 1; text-align: center; font-size: 17px; }
+.cal-nav .btn { margin-bottom: 8px; margin-top: 2px; }
+.cal-arrow { min-width: 30px; height: 30px; color: var(--ink); }
+
+.cal-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto repeat(6, minmax(0, 1fr));
+  gap: 3px;
+}
+.cal-dow {
+  padding-bottom: 1px;
+  font-family: var(--font-label);
+  font-size: 9px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.cal-day {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 3px 3px;
+  overflow: hidden;
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: none;
+}
+.cal-day:hover { background: #fff; }
+.cal-day.is-other { background: var(--paper-2); border-color: var(--line-soft); }
+.cal-day.is-other .cal-num { color: var(--ink-faint); }
+.cal-day.is-today { box-shadow: inset 0 0 0 2px var(--pink); }
+.cal-day.is-today .cal-num { background: var(--pink); color: var(--ink); }
+.cal-day.is-drop { background: var(--mint-pale); border-style: dashed; }
+.cal-day:focus-visible { outline: 3px dashed var(--pink-dark); outline-offset: 1px; }
+.cal-num {
+  align-self: flex-start;
+  padding: 0 3px;
+  border-radius: 2px;
+  font-family: var(--font-label);
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+/* a task in a day square: its first label's color, or white */
+.cal-chip {
+  flex: 0 0 auto;
+  display: block;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--c, #fff);
+  color: var(--fg, var(--ink));
+  font-size: 10px;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-font-smoothing: antialiased;
+  cursor: pointer;
+}
+.cal-chip:hover { border-style: dashed; }
+.cal-chip .cal-time { margin-right: 3px; font-weight: 700; }
+.cal-chip.is-done { opacity: 0.55; text-decoration: line-through; }
+.cal-chip.is-late { box-shadow: inset 3px 0 0 var(--danger); padding-left: 5px; }
+.cal-chip.is-dragging { opacity: 0.3; }
+body:has(.cal-chip.is-dragging) .cal-day { cursor: grabbing; }
+.cal-more {
+  font-family: var(--font-label);
+  font-size: 8px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.cal-note { margin: 5px 0 0; font-size: 12px; line-height: 1.2; color: var(--ink-soft); text-align: center; }
+
+/* one day's list (dialog) */
+.day-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.day-list .empty { margin: 0; padding: 6px 0; color: var(--ink-soft); }
+.day-item { display: flex; align-items: flex-start; gap: 8px; padding: 7px 0; border-top: 2px dashed var(--line-soft); }
+.day-item:first-child { border-top: 0; padding-top: 2px; }
+.day-check {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0;
+  border: 3px solid var(--line);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+.day-check .ico { visibility: hidden; }
+.day-check:hover .ico { visibility: visible; opacity: 0.35; }
+.day-item.is-done .day-check { background: var(--mint); }
+.day-item.is-done .day-check .ico { visibility: visible; opacity: 1; }
+.day-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.day-open:hover { border-color: var(--line); background: #fff; }
+.day-title { font-size: 14px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+.day-item.is-done .day-title { color: var(--ink-soft); text-decoration: line-through; }
+.day-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--ink-soft); }
+.day-meta:empty { display: none; }
+.day-time, .day-bucket { font-family: var(--font-label); font-size: 9px; }
+.day-time { color: var(--ink); }
+.day-item.is-late .day-time { color: var(--danger-dark); }
+.day-check:focus-visible, .day-open:focus-visible { outline: 3px dashed var(--pink-dark); outline-offset: 2px; }
+.day-add { display: flex; align-items: flex-start; gap: 8px; }
+.day-add input { flex: 1; min-width: 0; padding: 7px 8px; font-size: 14px; }
+
+/* ── Dialogs (task editor + label manager + calendar day) ────────────── */
 .sheet {
   width: min(440px, calc(100vw - 24px));
   max-height: calc(100vh - 2 * var(--frame) - var(--titlebar) - 24px);   /* stays inside the wood frame */
@@ -389,6 +530,9 @@ input[type="date"]:focus, input[type="time"]:focus { outline: none; border-color
 .due-row input[type="date"] { flex: 1.3; }
 .due-row input[type="time"] { flex: 1; }
 .due-row .btn { margin-bottom: 0; }
+/* a date that doesn't exist (11/31, 2/30): the field turns pink and says so */
+.due-row input.is-bad { border-color: var(--pink-dark); background: #fff0f6; }
+.due-warn { margin: 6px 0 0; font-size: 12px; line-height: 1.3; color: var(--pink-dark); }
 
 /* label manager */
 .label-list { list-style: none; margin: 0 0 10px; padding: 0; }

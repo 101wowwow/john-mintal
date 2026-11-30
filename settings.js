@@ -111,25 +111,38 @@
   });
   renderFrame(!document.documentElement.classList.contains('no-frame'));
 
-  // ── John's dialogue (main.js owns it: desktop John's speech bubbles) ──────
-  function renderDialogue(on) {
-    $('dialogue-picks').querySelectorAll('input').forEach(i => { i.checked = i.value === (on ? 'on' : 'off'); });
-    syncPicks($('dialogue-picks'));
+  // ── Desktop John (main.js owns these: showing him, his speech bubbles, throwing) ──
+  const johnPanel = $('john-panel');
+  let johnPrefs = { visible: true, dialogue: true, bounce: true, float: true };
+  function renderJohn() {
+    johnPanel.querySelectorAll('.chip-row[data-pref]').forEach(row => {
+      const key = row.dataset.pref;
+      const off = key !== 'visible' && !johnPrefs.visible;   // hidden: his other options wait
+      row.querySelectorAll('input').forEach(i => {
+        i.checked = i.value === (johnPrefs[key] ? 'on' : 'off');
+        i.disabled = off;
+      });
+      row.querySelectorAll('label').forEach(l => l.classList.toggle('is-disabled', off));
+      row.closest('.opt-row').classList.toggle('is-off', off);
+      syncPicks(row);
+    });
   }
-  $('dialogue-picks').addEventListener('change', async event => {
-    const on = event.target.value === 'on';
-    syncPicks($('dialogue-picks'));
-    if (!ipc) { flash($('dialogue-notice'), 'this only changes in the app.', true); return; }
+  johnPanel.addEventListener('change', async event => {
+    const row = event.target.closest('.chip-row[data-pref]');
+    if (!row) return;
+    syncPicks(row);
+    if (!ipc) { flash($('john-notice'), 'this only changes in the app.', true); return; }
     try {
-      const res = await ipc.invoke('buddy-set-dialogue', on);
-      renderDialogue(!!(res && res.dialogue));
+      const res = await ipc.invoke('buddy-set-pref', { key: row.dataset.pref, on: event.target.value === 'on' });
+      if (res) johnPrefs = res;
     } catch (e) {
-      console.warn('[settings] dialogue toggle failed:', e);
-      flash($('dialogue-notice'), "couldn't change that. try again?", true);
+      console.warn('[settings] desktop john toggle failed:', e);
+      flash($('john-notice'), "couldn't change that. try again?", true);
     }
+    renderJohn();
   });
-  renderDialogue(true);
-  if (ipc) ipc.invoke('buddy-get-dialogue').then(res => renderDialogue(!(res && res.dialogue === false))).catch(() => {});
+  renderJohn();
+  if (ipc) ipc.invoke('buddy-get-prefs').then(res => { if (res) { johnPrefs = res; renderJohn(); } }).catch(() => {});
 
   // ── Music accounts (music-player.js / spotify.js own them) ────────────────
   let accounts = { youtube: false, soundcloud: false, spotify: null };

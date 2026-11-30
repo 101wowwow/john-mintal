@@ -60,8 +60,10 @@
     board:          'scheduleBoard',            // schedule page: buckets, tasks, labels
     streakCount:    'appStreakCount',
     streakDate:     'appStreakDate',
-    ownedHats:      'ownedHats',
-    hatRules:       'ownedHatsRulesVersion',  // which unlock rules ownedHats was built with
+    // Unlocked hats + the rules they were unlocked under: { rules, owned: [id] }.
+    // (Copies of the app from before v1.3 kept them in "ownedHats" with
+    // much looser rules, and still do if one is opened: that key is ignored.)
+    hatUnlocks:     'hatUnlocks',
     selectedHat:    'selectedHat',
     playlists:      'musicPlaylists',
   };
@@ -85,8 +87,6 @@
   // Bump when the rules above change: hats unlocked under older rules are
   // re-checked once against the new ones (otherwise unlocked hats stay
   // unlocked even if the streak later breaks).
-  // 3: hats handed out under an earlier draft of the rules (all three owned
-  //    with a 6-day streak) get re-checked against the real ones.
   const HAT_RULES_VERSION = 3;
   // Tuned against screenshots: brim sits on the top of the head, above the
   // eyes, following the head's tilt. (Derived from head center/radius per
@@ -115,8 +115,13 @@
   function getSelectedHat() {
     const id = localStorage.getItem(KEYS.selectedHat);
     if (!HATS.some(h => h.id === id)) return null;
-    const owned = readJSON(KEYS.ownedHats, []);
-    return Array.isArray(owned) && owned.includes(id) ? id : null;
+    return ownedHats().includes(id) ? id : null;
+  }
+  /** Unlocked hat ids, as stored under the current rules (anything else counts as none yet). */
+  function ownedHats() {
+    const saved = readJSON(KEYS.hatUnlocks, null);
+    if (!saved || saved.rules !== HAT_RULES_VERSION || !Array.isArray(saved.owned)) return [];
+    return saved.owned.filter(id => HATS.some(h => h.id === id));
   }
   /**
    * Position a hat <img> over an avatar. The hat element must be absolutely
@@ -193,17 +198,11 @@
    * Returns the owned set.
    */
   function unlockHats() {
-    let stored = readJSON(KEYS.ownedHats, []);
-    if (!Array.isArray(stored)) stored = [];
-    // rules changed since these were unlocked: start over from current progress
-    if (Number(localStorage.getItem(KEYS.hatRules)) !== HAT_RULES_VERSION) {
-      stored = [];
-      localStorage.setItem(KEYS.hatRules, String(HAT_RULES_VERSION));
-    }
-    const owned = new Set(stored.filter(id => HATS.some(h => h.id === id)));
+    // nothing saved yet, or saved under other rules: start over from current progress
+    const owned = new Set(ownedHats());
     const streak = currentStreak(), checkins = checkinDays();
     HATS.forEach(h => { if (meetsHat(h, streak, checkins)) owned.add(h.id); });
-    writeJSON(KEYS.ownedHats, [...owned]);
+    writeJSON(KEYS.hatUnlocks, { rules: HAT_RULES_VERSION, owned: [...owned] });
     return owned;
   }
 

@@ -38,12 +38,15 @@
     }
     body.dragging .john { cursor: grabbing; }
     body.dragging .bob { animation-play-state: paused; }   /* held still while carried: less redrawing, smoother */
+    body.still .bob { animation: none; }                    /* floating turned off in settings */
     .john { margin-top: var(--hat-room, 0px); }   /* headroom for the hat actually worn */
+    /* thrown: he leans into the flight (buddy.html sets --tilt), and rights himself on landing */
+    .tilt { rotate: var(--tilt, 0deg); transition: rotate 0.25s ease-out; }
   </style>
 </head>
 <body>
   <div class="john" id="john" title="drag me anywhere. double-click to open john mintal">
-    <div class="bob" style="position:relative">
+    <div class="bob tilt" style="position:relative" id="body">
       <img src="img/john-bust.png" alt="John" class="px" id="sprite" draggable="false" style="width:100%;height:auto" />
       <img alt="" class="hidden" id="hat" draggable="false" />
     </div>
@@ -64,8 +67,18 @@
       const BOB = 6;   // theme.css bob animation lifts him this much
       function fitHatRoom() {
         const room = hatEl.classList.contains('hidden') ? 0 : Math.max(0, Math.ceil(-hatEl.offsetTop));
+        const lift = document.body.classList.contains('still') ? 0 : BOB;
         john.style.setProperty('--hat-room', room + 'px');
-        send('buddy-metrics', { top: Math.max(0, john.offsetTop - room - BOB) });
+        send('buddy-metrics', { top: Math.max(0, john.offsetTop - room - lift) });
+      }
+      // Floating (his idle bob) can be switched off in settings.
+      function setFloat(on) {
+        document.body.classList.toggle('still', !on);
+        fitHatRoom();
+      }
+      if (ipc) {
+        ipc.invoke('buddy-get-prefs').then(p => setFloat(!(p && p.float === false))).catch(() => {});
+        ipc.on('buddy-float', (_e, on) => setFloat(on !== false));
       }
       JM.watchHat(hatEl, 'bust');
       hatEl.addEventListener('load', fitHatRoom);
@@ -127,6 +140,68 @@
       john.addEventListener('pointerup', e => release(e, true));
       john.addEventListener('pointercancel', e => release(e, false));
       john.addEventListener('lostpointercapture', e => release(e, false));
+
+      // ── Thrown: main.js does the physics; while he's in the air we tick it
+      // once per screen frame and lean him the way he's flying.
+      const bodyEl = document.getElementById('body');
+      const MAX_TILT = 8;      // deg: more and his shoulders clip the window
+      let flying = false;
+      if (ipc) ipc.on('buddy-fling', (_e, on) => {
+        if (on === flying) return;
+        flying = on;
+        if (!flying) { bodyEl.style.setProperty('--tilt', '0deg'); return; }
+        setOver(false);        // he's leaving the cursor: let clicks through again
+        const tick = () => {
+          if (!flying) return;
+          ipc.invoke('buddy-fling-step').then(v => {
+            if (!v || !flying) return;
+            const tilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, v.vx / 150));
+            bodyEl.style.setProperty('--tilt', tilt.toFixed(1) + 'deg');
+            requestAnimationFrame(tick);
+          }).catch(() => {});
+        };
+        requestAnimationFrame(tick);
+      });
+
+      // ── His face. Same size sprites, only the eyes differ; preloaded so a
+      // swap is instant. Wincing wins over blinking.
+      const FACE = 'img/john-bust.png';
+      const OUCH_FACE = 'img/john-hit-bust.png';     // > <
+      const BLINK_FACE = 'img/john-blink-bust.png';  // eyes shut
+      [OUCH_FACE, BLINK_FACE].forEach(src => { new Image().src = src; });
+      let ouch = false, blinking = false;
+      function showFace() {
+        const want = ouch ? OUCH_FACE : blinking ? BLINK_FACE : FACE;
+        if (sprite.getAttribute('src') !== want) sprite.setAttribute('src', want);
+      }
+
+      // Bonk: he hit a screen edge hard (main.js), so > < for a moment.
+      const OUCH_MS = 700;
+      let ouchTimer = null;
+      if (ipc) ipc.on('buddy-ouch', () => {
+        clearTimeout(ouchTimer);                 // another bonk: keep wincing a bit longer
+        ouch = true;
+        showFace();
+        ouchTimer = setTimeout(() => { ouch = false; showFace(); }, OUCH_MS);
+      });
+
+      // Blink every few minutes (random, so it doesn't feel like a timer);
+      // now and then a quick double blink.
+      const BLINK_MS = 140;
+      const BLINK_EVERY = [2 * 60e3, 5 * 60e3];      // min / max wait between blinks
+      function blinkOnce(done) {
+        blinking = true;
+        showFace();
+        setTimeout(() => { blinking = false; showFace(); if (done) done(); }, BLINK_MS);
+      }
+      function scheduleBlink() {
+        const [min, max] = BLINK_EVERY;
+        setTimeout(() => {
+          blinkOnce(() => { if (Math.random() < 0.25) setTimeout(() => blinkOnce(), 180); });
+          scheduleBlink();
+        }, min + Math.random() * (max - min));
+      }
+      scheduleBlink();
 
       function onClick(at) {
         clearTimeout(clickTimer);
