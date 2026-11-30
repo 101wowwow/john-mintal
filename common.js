@@ -85,7 +85,9 @@
   // Bump when the rules above change: hats unlocked under older rules are
   // re-checked once against the new ones (otherwise unlocked hats stay
   // unlocked even if the streak later breaks).
-  const HAT_RULES_VERSION = 2;
+  // 3: hats handed out under an earlier draft of the rules (all three owned
+  //    with a 6-day streak) get re-checked against the real ones.
+  const HAT_RULES_VERSION = 3;
   // Tuned against screenshots: brim sits on the top of the head, above the
   // eyes, following the head's tilt. (Derived from head center/radius per
   // sprite and each hat's crown width + brim line, then checked by eye.)

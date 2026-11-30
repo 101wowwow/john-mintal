@@ -42,8 +42,9 @@ you left me on read for DAYS... fresh start? :)
 THE GOAT'S BACK???
 Oh my god it's been so long ;)
 
-# ── POP-UP JOHN ─────────────────────────────────────────────────────────────
-# The little John that pops up in the corner of your screen.
+# ── DESKTOP JOHN ────────────────────────────────────────────────────────────
+# The little John that hangs out on your screen. He says these in a speech
+# bubble when you poke him (or John on the home page), and on his own now and then.
 
 # before any screen time has been counted today
 [popup.no-screen-time]

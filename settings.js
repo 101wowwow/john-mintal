@@ -111,6 +111,26 @@
   });
   renderFrame(!document.documentElement.classList.contains('no-frame'));
 
+  // ── John's dialogue (main.js owns it: desktop John's speech bubbles) ──────
+  function renderDialogue(on) {
+    $('dialogue-picks').querySelectorAll('input').forEach(i => { i.checked = i.value === (on ? 'on' : 'off'); });
+    syncPicks($('dialogue-picks'));
+  }
+  $('dialogue-picks').addEventListener('change', async event => {
+    const on = event.target.value === 'on';
+    syncPicks($('dialogue-picks'));
+    if (!ipc) { flash($('dialogue-notice'), 'this only changes in the app.', true); return; }
+    try {
+      const res = await ipc.invoke('buddy-set-dialogue', on);
+      renderDialogue(!!(res && res.dialogue));
+    } catch (e) {
+      console.warn('[settings] dialogue toggle failed:', e);
+      flash($('dialogue-notice'), "couldn't change that. try again?", true);
+    }
+  });
+  renderDialogue(true);
+  if (ipc) ipc.invoke('buddy-get-dialogue').then(res => renderDialogue(!(res && res.dialogue === false))).catch(() => {});
+
   // ── Music accounts (music-player.js / spotify.js own them) ────────────────
   let accounts = { youtube: false, soundcloud: false, spotify: null };
   let spotifyWaiting = false;

@@ -107,7 +107,7 @@
       // John + his hat
       JM.watchHat(document.getElementById('john-hat'), 'wave');
       document.getElementById('john').addEventListener('click', () => {
-        if (ipc) ipc.send('show-mascot-popup');
+        if (ipc) ipc.send('buddy-say');   // desktop John says it, wherever he is
       });
 
       // Now-playing strip (only while the music player is active)

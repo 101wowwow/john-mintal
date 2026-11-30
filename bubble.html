@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en" class="no-frame">
+<head>
+  <meta charset="UTF-8" />
+  <title>John says</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    /* Desktop John's speech bubble: a see-through always-on-top window that
+       main.js puts right above him (?side=above, tail at the bottom) or below
+       him (?side=below, tail at the top). ?tail = John's middle, in px from
+       this window's left edge. The window is fitted to the text (bubble-size). */
+    html, body {
+      width: 100%;
+      overflow: hidden;
+      background: transparent none;
+      user-select: none;
+    }
+    .wrap { padding: 2px 5px 5px 2px; }               /* room for the hard shadow */
+    body.above .wrap { padding-bottom: 17px; }         /* + the 12px tail */
+    body.below .wrap { padding-top: 14px; }
+    .pop { animation: pop-in 240ms steps(3, end) both; }
+    body.below .pop { animation-name: pop-in-down; }
+    @keyframes pop-in      { from { transform: translateY(12px);  opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes pop-in-down { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+    .bubble {
+      position: relative;
+      margin: 0;
+      padding: 6px 8px;
+      background: var(--paper);
+      border: 3px solid var(--line);
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      line-height: 1.25;
+      text-align: center;
+      text-wrap: balance;
+      box-shadow: 3px 3px 0 rgba(29, 58, 40, 0.3);
+      cursor: pointer;                                 /* click to dismiss */
+    }
+    .bubble b { color: var(--pink-dark); font-family: var(--font-label); font-size: 11px; font-weight: 400; }
+    /* stair-step pixel tail pointing at John */
+    .tail {
+      position: absolute;
+      width: 18px;
+      height: 12px;
+      shape-rendering: crispEdges;
+    }
+    body.above .tail { bottom: -12px; }
+    body.below .tail { top: -12px; transform: scaleY(-1); }
+    .tail .ink   { fill: var(--line); }
+    .tail .paper { fill: var(--paper); }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="wrap">
+    <p class="bubble pop" id="msg"></p>
+  </div>
+  <svg class="tail" id="tail" viewBox="0 0 6 4" aria-hidden="true">
+    <rect class="paper" x="1" y="0" width="4" height="1" />
+    <rect class="ink" x="0" y="0" width="1" height="2" />
+    <rect class="ink" x="5" y="0" width="1" height="2" />
+    <rect class="paper" x="1" y="1" width="4" height="1" />
+    <rect class="ink" x="1" y="2" width="1" height="1" />
+    <rect class="ink" x="4" y="2" width="1" height="1" />
+    <rect class="paper" x="2" y="2" width="2" height="1" />
+    <rect class="ink" x="2" y="3" width="2" height="1" />
+  </svg>
+
+  <script src="common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { ipc } = JM;
+      const params = new URLSearchParams(location.search);
+      const side = params.get('side') === 'below' ? 'below' : 'above';
+      document.body.classList.add(side);
+      const msg = document.getElementById('msg');
+      const tail = document.getElementById('tail');
+
+      function say(html) {
+        msg.innerHTML = html;
+        msg.appendChild(tail);
+        // the tail points at John's middle, but stays on the bubble's straight edge
+        // (left is measured inside the bubble's border: .wrap padding 2 + border 3, and half the 18px tail)
+        const inner = msg.offsetWidth - 6;
+        const want = (Number(params.get('tail')) || inner / 2 + 5) - 2 - 3 - 9;
+        tail.style.left = Math.round(Math.max(4, Math.min(want, inner - 18 - 4))) + 'px';
+        // fit the window to the text (after the pixel fonts are in, so it doesn't change after)
+        document.fonts.ready.then(() => requestAnimationFrame(() => {
+          if (ipc) ipc.send('bubble-size', Math.ceil(document.getElementById('wrap').getBoundingClientRect().height));
+        }));
+      }
+      function fmt(hours) {
+        const mins = Math.max(0, Math.round(hours * 60));
+        const h = Math.floor(mins / 60), m = mins % 60;
+        return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+      }
+      // Lines live in john-dialogue.txt ([popup.*]). Always the same numbers
+      // for the same moment: total screen time, plus how much was work.
+      function speak(day) {
+        const work = day && day.tracked ? Math.max(0, Number(day.work) || 0) : 0;
+        const casual = day && day.tracked ? Math.max(0, Number(day.casual) || 0) : 0;
+        const total = work + casual;
+        if (total < 1 / 60) { say(JM.lineHTML('popup.no-screen-time')); return; }
+        const time = work >= 1 / 60
+          ? JM.lineHTML('popup.screen-time-with-work', { total: fmt(total), work: fmt(work) })
+          : JM.lineHTML('popup.screen-time', { total: fmt(total) });
+        say(`${time} ${JM.lineHTML('popup.sign-off')}`);
+      }
+      if (ipc) ipc.invoke('screentime-get-today').then(speak).catch(() => speak(null));
+      else speak(null);
+
+      // Gone after ~9s; hovering keeps it up a little longer; a click dismisses it.
+      let closeTimer = null;
+      function armClose(ms) {
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(() => window.close(), ms);
+      }
+      document.body.addEventListener('mouseenter', () => clearTimeout(closeTimer));
+      document.body.addEventListener('mouseleave', () => armClose(4000));
+      msg.addEventListener('click', () => window.close());
+      armClose(9000);
+    })();
+  </script>
+</body>
+</html>

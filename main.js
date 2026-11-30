@@ -1,17 +1,32 @@
 // ============================================================================
 // John Mintal — main process
 // - frameless main window (mainpage.html and friends): small / medium / large,
-//   which zoom the 480x480 layout; dragged by the home page or a page's top bar
-// - little always-on-top John popup (notifJohn.html), shown more often the
-//   higher the last burnout score is
+//   which zoom the 480x480 layout; dragged by the home page or a page's top bar;
+//   a thin strip on top holds its minimize button (frame.js draws it)
+// - desktop John (buddy.html): always on screen, drag him anywhere, double-click
+//   opens the main window. He talks in a speech bubble (bubble.html) next to
+//   wherever he is: when poked, and more often the higher the burnout score
 // - task timer windows (timer.html), one per task, opened from the schedule
-// - screen-time tracker (tracker.js) and YouTube Music player (music-player.js)
+// - screen-time tracker (tracker.js) and music player (music-player.js:
+//   YouTube Music + SoundCloud in a hidden window, Spotify via spotify.js)
 // ============================================================================
 'use strict';
 
 const { app, BrowserWindow, Menu, ipcMain, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+
+// Everything John saves (check-ins, streak, hats, screen time, settings,
+// music sign-ins) lives in a folder Electron names after package.json's
+// "name". The app was called "milpitas-hack-3" first, so keep using that
+// folder: renaming the app must never look like a fresh install. Runs before
+// anything reads or writes it. (Skipped if a folder was already chosen, e.g.
+// by a test with its own throwaway profile.)
+const DATA_FOLDER = 'milpitas-hack-3';
+if (app.getPath('userData') === path.join(app.getPath('appData'), app.getName())) {
+  app.setPath('userData', path.join(app.getPath('appData'), DATA_FOLDER));
+}
+
 const tracker = require('./tracker');
 const musicPlayer = require('./music-player');
 
@@ -28,8 +43,16 @@ const BASE_SIZE = 480;
 const FRAME = 14;
 const WINDOW_SIZES = { small: 1, medium: 1.25, large: 1.5 };
 const DEFAULT_WINDOW_SIZE = 'small';
-const POPUP_SIZE = { width: 220, height: 230 };
-const POPUP_MARGIN = 16;
+// The main window is this much taller than its layout: a strip across the top
+// with the minimize button (theme.css --titlebar must match).
+const TITLEBAR = 24;
+// Desktop John's window (layout px, zoomed like everything else): room for the
+// small bust plus the tallest/widest hat. Only John himself catches the mouse.
+const BUDDY_SIZE = { width: 96, height: 136 };
+const BUDDY_MARGIN = 16;
+// Speech bubble window: fixed width, height fits the line (bubble.html reports it).
+const BUBBLE_WIDTH = 210;
+const BUBBLE_GUESS_HEIGHT = 110;      // to decide above/below before the text is known
 const TIMER_LAYOUT = { width: 320, height: 400 };   // timer.html layout, zoomed like the main window
 const FIRST_POPUP_DELAY_MS = 10 * 1000;
 const BG_COLOR = '#d7f0cc';           // theme.css --bg, avoids a white flash
@@ -40,13 +63,18 @@ const BG_COLOR = '#d7f0cc';           // theme.css --bg, avoids a white flash
 const APP_ICON = path.join(__dirname, 'img', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 let mainWindow = null;
-let mascotWindow = null;
+let buddyWindow = null;               // desktop John
+let bubbleWindow = null;              // his speech bubble, while he's talking
 const timerWindows = new Map();       // schedule card id -> its timer BrowserWindow
 let mascotTimer = null;
-let mascotCycleStartedAt = 0;         // when the current popup countdown began
+let mascotCycleStartedAt = 0;         // when the current "John says hi" countdown began
 let lastBurnoutScore = 0;
 let windowSize = DEFAULT_WINDOW_SIZE;
 let frameOn = true;                   // wood window frame (settings)
+let dialogueOn = true;                // John's speech bubbles (settings)
+let buddyPos = null;                  // where desktop John was left ({x, y}, screen px)
+let buddyTop = 40;                    // layout px from his window's top to the top of his head/hat
+let buddyDrag = null;                 // { dx, dy, timer, moved } while he's being dragged
 let mainZoom = 1;                     // zoom actually applied (smaller if the screen is)
 
 /** Frame width in layout px (0 when the frame is off). */
@@ -82,26 +110,42 @@ function windowPrefsPath() {
   return path.join(app.getPath('userData'), 'window-prefs.json');
 }
 function loadWindowPrefs() {
-  try {
-    const data = JSON.parse(fs.readFileSync(windowPrefsPath(), 'utf8'));
-    windowSize = WINDOW_SIZES[data && data.size] ? data.size : DEFAULT_WINDOW_SIZE;
-    frameOn = !(data && data.frame === false);
-  } catch (_) {
-    windowSize = DEFAULT_WINDOW_SIZE;
-    frameOn = true;
-  }
+  let data = null;
+  try { data = JSON.parse(fs.readFileSync(windowPrefsPath(), 'utf8')); } catch (_) { /* first run */ }
+  windowSize = WINDOW_SIZES[data && data.size] ? data.size : DEFAULT_WINDOW_SIZE;
+  frameOn = !(data && data.frame === false);
+  dialogueOn = !(data && data.dialogue === false);
+  const b = data && data.buddy;
+  buddyPos = b && Number.isFinite(b.x) && Number.isFinite(b.y) ? { x: Math.round(b.x), y: Math.round(b.y) } : null;
 }
 function saveWindowPrefs() {
-  const body = JSON.stringify({ size: windowSize, frame: frameOn });
+  const body = JSON.stringify({ size: windowSize, frame: frameOn, dialogue: dialogueOn, buddy: buddyPos });
   fs.promises.writeFile(windowPrefsPath(), body, 'utf8').catch((err) => {
     console.warn('[main] could not save window prefs:', err.message);
   });
 }
-/** Window edge in px (frame included) for a preset, shrunk if the screen is too small for it. */
-function pixelsFor(size, workArea) {
+/**
+ * Main window size in px (frame + top strip included) for the current preset,
+ * shrunk if the screen is too small for it (never below 1x), and its zoom.
+ */
+function mainPixels(workArea) {
   const outer = outerSize();
-  const px = Math.round(outer * (WINDOW_SIZES[size] || 1));
-  return Math.max(outer, Math.min(px, workArea.width, workArea.height));
+  const tall = outer + TITLEBAR;
+  const want = WINDOW_SIZES[windowSize] || 1;
+  const zoom = Math.max(1, Math.min(want, workArea.width / outer, workArea.height / tall));
+  const width = Math.round(outer * zoom);
+  return { width, height: Math.round(tall * zoom), zoom: width / outer };
+}
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
+/** Move a rectangle so it sits fully inside the work area of the screen it's (mostly) on. */
+function keepOnScreen(b) {
+  const area = screen.getDisplayMatching(b).workArea;
+  return {
+    x: Math.round(clamp(b.x, area.x, area.x + area.width - b.width)),
+    y: Math.round(clamp(b.y, area.y, area.y + area.height - b.height)),
+    width: b.width,
+    height: b.height,
+  };
 }
 
 function clampScore(n) {
@@ -139,11 +183,11 @@ const EXACT_SIZE = { thickFrame: false };
 // ── Main window ─────────────────────────────────────────────────────────────
 
 function createMainWindow() {
-  const px = pixelsFor(windowSize, screen.getPrimaryDisplay().workArea);
-  mainZoom = px / outerSize();
+  const { width, height, zoom } = mainPixels(screen.getPrimaryDisplay().workArea);
+  mainZoom = zoom;
   const win = new BrowserWindow({
-    width: px,
-    height: px,
+    width,
+    height,
     useContentSize: true,
     resizable: false,
     maximizable: false,
@@ -210,20 +254,20 @@ function relayoutWindows() {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
   const old = win.getBounds();
-  const area = screen.getDisplayMatching(old).workArea;
-  const px = pixelsFor(windowSize, area);
-  mainZoom = px / outerSize();
+  const { width, height, zoom } = mainPixels(screen.getDisplayMatching(old).workArea);
+  mainZoom = zoom;
   // grow/shrink around the old center, then nudge back inside the screen
-  let x = Math.round(old.x + (old.width - px) / 2);
-  let y = Math.round(old.y + (old.height - px) / 2);
-  x = Math.max(area.x, Math.min(x, area.x + area.width - px));
-  y = Math.max(area.y, Math.min(y, area.y + area.height - px));
-  win.setBounds({ x, y, width: px, height: px });
+  win.setBounds(keepOnScreen({
+    x: Math.round(old.x + (old.width - width) / 2),
+    y: Math.round(old.y + (old.height - height) / 2),
+    width,
+    height,
+  }));
   applyZoom(win);
   resizeOtherWindows();
 }
 
-/** After a size change: open timers and the John popup follow the new zoom. */
+/** After a size change: open timers and desktop John follow the new zoom. */
 function resizeOtherWindows() {
   for (const timer of timerWindows.values()) {
     if (timer.isDestroyed()) continue;
@@ -236,9 +280,21 @@ function resizeOtherWindows() {
     timer.setBounds({ x, y, width, height });
     applyZoom(timer);
   }
-  if (mascotWindow && !mascotWindow.isDestroyed()) {
-    mascotWindow.setBounds(popupBounds());
-    applyZoom(mascotWindow);
+  if (buddyWindow && !buddyWindow.isDestroyed()) {
+    closeBubble();
+    // John stands at the bottom middle of his window: keep him standing there
+    const old = buddyWindow.getBounds();
+    const { width, height } = buddySize();
+    const b = keepOnScreen({
+      x: Math.round(old.x + (old.width - width) / 2),
+      y: old.y + old.height - height,
+      width,
+      height,
+    });
+    buddyWindow.setBounds(b);
+    applyZoom(buddyWindow);
+    buddyPos = { x: b.x, y: b.y };
+    saveWindowPrefs();
   }
 }
 
@@ -252,35 +308,12 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
-// ── Mascot popup ────────────────────────────────────────────────────────────
+// ── Desktop John + his speech bubble ────────────────────────────────────────
 
-/** Bottom-right corner, scaled by the window-size setting like everything else. */
-function popupBounds() {
-  const { x, y, width, height } = screen.getPrimaryDisplay().workArea;  // respects the taskbar on any side
-  const w = Math.round(POPUP_SIZE.width * mainZoom);
-  const h = Math.round(POPUP_SIZE.height * mainZoom);
-  return {
-    x: Math.round(x + width - w - POPUP_MARGIN),
-    y: Math.round(y + height - h - POPUP_MARGIN),
-    width: w,
-    height: h,
-  };
-}
-
-function createMascotPopup() {
-  if (shuttingDown) return;
-
-  // Reuse an open popup: move it back to the corner and replay it.
-  if (mascotWindow && !mascotWindow.isDestroyed()) {
-    mascotWindow.setBounds(popupBounds());
-    applyZoom(mascotWindow);
-    mascotWindow.webContents.reload();
-    mascotWindow.showInactive();
-    return;
-  }
-
+/** Small see-through window that floats over everything, on every desktop. */
+function floatingWindow(bounds, title) {
   const win = new BrowserWindow({
-    ...popupBounds(),
+    ...bounds,
     useContentSize: true,
     frame: false,
     ...EXACT_SIZE,
@@ -292,22 +325,162 @@ function createMascotPopup() {
     minimizable: false,
     fullscreenable: false,
     skipTaskbar: true,
+    focusable: false,                  // clicking him never steals focus from what you're typing in
     show: false,
-    title: 'John',
+    title,
     webPreferences: { ...LOCAL_WEB_PREFS, zoomFactor: mainZoom },
   });
-  mascotWindow = win;
   keepLocal(win);
-  keepZoom(win);                       // it reloads each time it pops up again
+  keepZoom(win);
   win.setAlwaysOnTop(true, 'floating');
-  // macOS: also pop up over full-screen apps and on every desktop (Space)
+  // macOS: also over full-screen apps and on every desktop (Space)
   if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  // showInactive: pop up without stealing focus from whatever the user is typing in.
+  return win;
+}
+
+function buddySize() {
+  return { width: Math.round(BUDDY_SIZE.width * mainZoom), height: Math.round(BUDDY_SIZE.height * mainZoom) };
+}
+
+/** Where he was left (if that spot is still on a screen), else the bottom-right corner. */
+function buddyBounds() {
+  const { width, height } = buddySize();
+  if (buddyPos) {
+    const b = { ...buddyPos, width, height };
+    const visible = screen.getAllDisplays().some(({ workArea: a }) =>
+      b.x < a.x + a.width && b.x + width > a.x && b.y < a.y + a.height && b.y + height > a.y);
+    if (visible) return keepOnScreen(b);
+  }
+  const a = screen.getPrimaryDisplay().workArea;   // respects the taskbar on any side
+  return { x: a.x + a.width - width - BUDDY_MARGIN, y: a.y + a.height - height - BUDDY_MARGIN, width, height };
+}
+
+function createBuddy() {
+  if (shuttingDown) return null;
+  if (buddyWindow && !buddyWindow.isDestroyed()) return buddyWindow;
+  const win = floatingWindow(buddyBounds(), 'John');
+  buddyWindow = win;
+  // The see-through space around him lets clicks through to whatever is
+  // underneath; buddy.html turns the mouse back on while it's over John.
+  win.setIgnoreMouseEvents(true, { forward: true });
   win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
-  win.loadFile(path.join(__dirname, 'notifJohn.html'));
+  win.loadFile(path.join(__dirname, 'buddy.html'));
   win.on('closed', () => {
-    if (mascotWindow === win) mascotWindow = null;
+    if (buddyWindow === win) buddyWindow = null;
+    stopBuddyDrag();
+    closeBubble();
   });
+  return win;
+}
+
+// Dragging: the page says when the button goes down/up, and while it's down
+// it sends a tick every screen frame (buddy-drag-move). Each tick puts John
+// under the cursor, read here (steady at any zoom or screen scaling). Frame
+// ticks keep him smooth: a Node timer on Windows only fires every ~31ms,
+// which made him stutter. The slow timer is just a backup.
+function startBuddyDrag() {
+  const win = buddyWindow;
+  if (!win || win.isDestroyed()) return;
+  stopBuddyDrag();
+  const cursor = screen.getCursorScreenPoint();
+  const start = win.getBounds();
+  const drag = { dx: cursor.x - start.x, dy: cursor.y - start.y, x: start.x, y: start.y, moved: false, timer: null };
+  buddyDrag = drag;
+  drag.timer = setInterval(stepBuddyDrag, 50);
+}
+function stepBuddyDrag() {
+  const drag = buddyDrag;
+  if (!drag) return;
+  if (!buddyWindow || buddyWindow.isDestroyed()) {   // he's gone: just end the drag
+    clearInterval(drag.timer);
+    buddyDrag = null;
+    return;
+  }
+  const p = screen.getCursorScreenPoint();
+  const x = p.x - drag.dx, y = p.y - drag.dy;
+  if (x === drag.x && y === drag.y) return;
+  drag.x = x;
+  drag.y = y;
+  if (!drag.moved) { drag.moved = true; closeBubble(); }
+  const { width, height } = buddySize();
+  buddyWindow.setBounds({ x, y, width, height });   // fixed size: no drift across screens with different scaling
+}
+/** Ends a drag; returns whether he actually moved (if not, the press was a click). */
+function stopBuddyDrag() {
+  if (!buddyDrag) return false;
+  stepBuddyDrag();                           // land exactly where the button came up
+  const drag = buddyDrag;
+  if (!drag) return false;
+  clearInterval(drag.timer);
+  buddyDrag = null;
+  const win = buddyWindow;
+  if (!drag.moved || !win || win.isDestroyed()) return drag.moved;
+  const b = keepOnScreen(win.getBounds());   // never leave him half off-screen
+  win.setBounds(b);
+  buddyPos = { x: b.x, y: b.y };
+  saveWindowPrefs();
+  return true;
+}
+
+/** Put John back where he belongs after the screens changed (e.g. a monitor unplugged). */
+function relayoutBuddy() {
+  if (!buddyWindow || buddyWindow.isDestroyed() || buddyDrag) return;
+  const old = buddyWindow.getBounds();
+  const b = buddyBounds();
+  // this also fires for small things (taskbar auto-hiding): leave him and his bubble alone then
+  if (b.x === old.x && b.y === old.y && b.width === old.width && b.height === old.height) return;
+  closeBubble();
+  buddyWindow.setBounds(b);
+}
+
+function closeBubble() {
+  const win = bubbleWindow;
+  bubbleWindow = null;
+  if (win && !win.isDestroyed()) win.destroy();
+}
+
+/**
+ * John says something (john-dialogue.txt [popup.*]) in a bubble next to
+ * wherever he is: above him, or below if he's at the top of the screen.
+ * Nothing when dialogue is off in settings.
+ */
+function buddySay() {
+  if (shuttingDown || !dialogueOn) return;
+  const buddy = createBuddy();
+  if (!buddy) return;
+  closeBubble();
+
+  const b = buddy.getBounds();
+  const area = screen.getDisplayMatching(b).workArea;
+  const width = Math.round(BUBBLE_WIDTH * mainZoom);
+  const headY = b.y + Math.round(buddyTop * mainZoom);
+  const above = headY - Math.round(BUBBLE_GUESS_HEIGHT * mainZoom) >= area.y;
+  const x = Math.round(clamp(b.x + b.width / 2 - width / 2, area.x, area.x + area.width - width));
+  const tail = Math.round((b.x + b.width / 2 - x) / mainZoom);   // John's middle, in bubble layout px
+
+  const guess = Math.round(BUBBLE_GUESS_HEIGHT * mainZoom);
+  const win = floatingWindow({ x, y: above ? headY - guess : b.y + b.height, width, height: guess }, 'John says');
+  bubbleWindow = win;
+  win.place = { above, x, width, headY, below: b.y + b.height, area };
+  win.loadFile(path.join(__dirname, 'bubble.html'), { query: { side: above ? 'above' : 'below', tail: String(tail) } });
+  win.on('closed', () => { if (bubbleWindow === win) bubbleWindow = null; });
+}
+
+/** bubble.html measured its text: fit the window to it, then show it. */
+function placeBubble(win, layoutHeight) {
+  if (!win || win.isDestroyed() || win !== bubbleWindow || !win.place) return;
+  const { above, x, width, headY, below, area } = win.place;
+  const height = Math.round(clamp(Number(layoutHeight) || BUBBLE_GUESS_HEIGHT, 20, 400) * mainZoom);
+  const y = Math.round(clamp(above ? headY - height : below, area.y, area.y + area.height - height));
+  win.setBounds({ x, y, width, height });
+  win.showInactive();
+}
+
+function setDialogue(on) {
+  dialogueOn = !!on;
+  saveWindowPrefs();
+  if (!dialogueOn) closeBubble();
+  return dialogueOn;
 }
 
 /** Higher burnout score -> John checks in more often: 0-19 -> 5h ... 80-99 -> 1h, 100 -> 30min. */
@@ -319,9 +492,9 @@ function getMascotIntervalMs(score) {
 }
 
 /**
- * (Re)arm the popup timer. The countdown keeps its start time when the score
- * changes, so the home page re-sending its score on every visit doesn't keep
- * pushing the next popup further away.
+ * (Re)arm the "John says hi" timer. The countdown keeps its start time when
+ * the score changes, so the home page re-sending its score on every visit
+ * doesn't keep pushing the next hello further away.
  */
 function scheduleMascotCycle({ restart = false } = {}) {
   if (mascotTimer) clearTimeout(mascotTimer);
@@ -334,7 +507,7 @@ function scheduleMascotCycle({ restart = false } = {}) {
 
   mascotTimer = setTimeout(() => {
     mascotTimer = null;
-    createMascotPopup();
+    buddySay();
     scheduleMascotCycle({ restart: true });
   }, remaining);
 }
@@ -416,11 +589,36 @@ ipcMain.handle('window-set-size', (_event, size) => ({ size: setMainWindowSize(S
 // Sync on purpose: frame.js asks in each page's <head>, before anything is drawn.
 ipcMain.on('window-get-frame', (event) => { event.returnValue = frameOn; });
 ipcMain.handle('window-set-frame', (_event, on) => ({ frame: setFrame(on === true) }));
+// Also sync, also from frame.js: only the main window gets the strip with the minimize button.
+const isMain = (event) => !!(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+ipcMain.on('window-has-titlebar', (event) => { event.returnValue = isMain(event); });
+ipcMain.on('window-minimize', (event) => { if (isMain(event)) mainWindow.minimize(); });
 
-// Clicking John in the popup opens the app. (It used to toggle: a main window
-// that was open but buried behind other windows counted as "visible", so the
-// first click hid it and only the second one brought it up.)
-ipcMain.on('toggle-main-window', () => showMainWindow());
+// ── Desktop John (buddy.html) and his bubble (bubble.html) ──
+const fromBuddy = (event) => !!(buddyWindow && !buddyWindow.isDestroyed() && event.sender === buddyWindow.webContents);
+// Mouse over John himself: catch clicks. Anywhere else in his window: let them through.
+ipcMain.on('buddy-hit', (event, over) => {
+  if (fromBuddy(event)) buddyWindow.setIgnoreMouseEvents(!over, { forward: true });
+});
+ipcMain.on('buddy-metrics', (event, m) => {
+  const top = Number(m && m.top);
+  if (fromBuddy(event) && Number.isFinite(top)) buddyTop = clamp(top, 0, BUDDY_SIZE.height);
+});
+ipcMain.on('buddy-drag-start', (event) => { if (fromBuddy(event)) startBuddyDrag(); });
+ipcMain.on('buddy-drag-move', (event) => { if (fromBuddy(event)) stepBuddyDrag(); });
+// The page can't tell a drag from a click by itself (the window moves under
+// the cursor), so main.js says whether he moved.
+ipcMain.handle('buddy-drag-end', (event) => ({ moved: fromBuddy(event) ? stopBuddyDrag() : false }));
+// Double-click: the main window comes back on whatever page it was on.
+ipcMain.on('buddy-open', (event) => { if (fromBuddy(event)) showMainWindow(); });
+// Poking him (desktop John, or John on the home page) makes him talk.
+ipcMain.on('buddy-say', () => buddySay());
+ipcMain.on('bubble-size', (event, height) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win && win === bubbleWindow) placeBubble(win, height);
+});
+ipcMain.handle('buddy-get-dialogue', () => ({ dialogue: dialogueOn }));
+ipcMain.handle('buddy-set-dialogue', (_event, on) => ({ dialogue: setDialogue(on === true) }));
 
 ipcMain.on('burnout-score', (_event, score) => {
   const n = Number(score);
@@ -428,12 +626,8 @@ ipcMain.on('burnout-score', (_event, score) => {
   const changed = normalized !== lastBurnoutScore;
   lastBurnoutScore = normalized;
   if (changed) saveMascotState();
-  // Only re-arm once the first popup has been shown (or if the interval changed).
+  // Only re-arm once John has said his first hello (or if the interval changed).
   if (mascotCycleStartedAt && changed) scheduleMascotCycle();
-});
-
-ipcMain.on('show-mascot-popup', () => {
-  createMascotPopup();
 });
 
 ipcMain.on('open-task-timer', (_event, cardId) => openTaskTimer(cardId));
@@ -441,7 +635,7 @@ ipcMain.on('open-task-timer', (_event, cardId) => openTaskTimer(cardId));
 // Frameless timer windows close themselves through this (never the main window).
 ipcMain.on('timer-window-close', (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (win && win !== mainWindow && win !== mascotWindow && !win.isDestroyed()) win.close();
+  if (win && !win.isDestroyed() && [...timerWindows.values()].includes(win)) win.close();
 });
 
 // ── App lifecycle ───────────────────────────────────────────────────────────
@@ -466,11 +660,15 @@ if (squirrelEvent || !app.requestSingleInstanceLock()) {
     tracker.start(app.getPath('userData'));
     musicPlayer.init();
     createMainWindow();
+    createBuddy();
+    // A screen was unplugged or rearranged: bring John back onto one.
+    screen.on('display-removed', () => relayoutBuddy());
+    screen.on('display-metrics-changed', () => relayoutBuddy());
 
     // First hello shortly after launch, then on the burnout-based cadence.
     mascotTimer = setTimeout(() => {
       mascotTimer = null;
-      createMascotPopup();
+      buddySay();
       scheduleMascotCycle({ restart: true });
     }, FIRST_POPUP_DELAY_MS);
   });
@@ -483,6 +681,8 @@ if (squirrelEvent || !app.requestSingleInstanceLock()) {
     shuttingDown = true;
     if (mascotTimer) clearTimeout(mascotTimer);
     mascotTimer = null;
+    if (buddyDrag) clearInterval(buddyDrag.timer);
+    buddyDrag = null;
     tracker.stop();
     musicPlayer.dispose();
   });

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en" class="no-frame">
+<head>
+  <meta charset="UTF-8" />
+  <title>John</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    /* Desktop John: a see-through 96 x 136 always-on-top window (main.js
+       BUDDY_SIZE). He stands at the bottom middle; the space above is room
+       for his hat. Only John himself catches the mouse (see buddy-hit). */
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent none;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 4px;
+      user-select: none;
+    }
+    .john {
+      position: relative;
+      width: 64px;
+      flex: 0 0 auto;
+      cursor: grab;
+      touch-action: none;
+      /* same hard pixel rim as John on the home page, so he reads on any wallpaper */
+      filter:
+        drop-shadow(2px 0 0 var(--mint-dark))
+        drop-shadow(-2px 0 0 var(--mint-dark))
+        drop-shadow(0 2px 0 var(--mint-dark))
+        drop-shadow(0 -2px 0 var(--mint-dark))
+        drop-shadow(3px 3px 0 rgba(29, 58, 40, 0.3));
+    }
+    body.dragging .john { cursor: grabbing; }
+    body.dragging .bob { animation-play-state: paused; }   /* held still while carried: less redrawing, smoother */
+    .john { margin-top: var(--hat-room, 0px); }   /* headroom for the hat actually worn */
+  </style>
+</head>
+<body>
+  <div class="john" id="john" title="drag me anywhere. double-click to open john mintal">
+    <div class="bob" style="position:relative">
+      <img src="img/john-bust.png" alt="John" class="px" id="sprite" draggable="false" style="width:100%;height:auto" />
+      <img alt="" class="hidden" id="hat" draggable="false" />
+    </div>
+  </div>
+
+  <script src="common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { ipc } = JM;
+      const send = (...args) => { if (ipc) ipc.send(...args); };
+      const john = document.getElementById('john');
+      const sprite = document.getElementById('sprite');
+      const hatEl = document.getElementById('hat');
+
+      // ── Hat: reserve exactly the room it pokes out above his head, and tell
+      // main.js where the top of him is (his speech bubble goes right above).
+      const BOB = 6;   // theme.css bob animation lifts him this much
+      function fitHatRoom() {
+        const room = hatEl.classList.contains('hidden') ? 0 : Math.max(0, Math.ceil(-hatEl.offsetTop));
+        john.style.setProperty('--hat-room', room + 'px');
+        send('buddy-metrics', { top: Math.max(0, john.offsetTop - room - BOB) });
+      }
+      JM.watchHat(hatEl, 'bust');
+      hatEl.addEventListener('load', fitHatRoom);
+      sprite.addEventListener('load', fitHatRoom);
+      window.addEventListener('storage', e => { if (e.key === JM.KEYS.selectedHat) setTimeout(fitHatRoom, 0); });
+      fitHatRoom();
+
+      // ── Only John catches the mouse; the see-through rest of the window
+      // lets clicks through to whatever is underneath.
+      let over = false;
+      let down = null;     // the press in progress: { x, y, moved }
+      function onJohn(x, y) {
+        return [sprite, hatEl].some(el => {
+          if (el.classList.contains('hidden')) return false;
+          const r = el.getBoundingClientRect();
+          return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        });
+      }
+      function setOver(next) {
+        if (next === over) return;
+        over = next;
+        send('buddy-hit', over);
+      }
+      document.addEventListener('mousemove', e => { if (!down) setOver(onJohn(e.clientX, e.clientY)); });
+      document.addEventListener('mouseleave', () => { if (!down) setOver(false); });
+
+      // ── Drag him anywhere; click to poke, double-click to open the app.
+      // main.js moves the window while the button is down.
+      const MOVE = 4;          // px of movement that makes a press a drag, not a click
+      const DOUBLE_MS = 400;
+      let lastClick = 0, lastDown = 0, clickTimer = null;
+
+      john.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        john.setPointerCapture(e.pointerId);
+        lastDown = e.timeStamp;
+        down = { x: e.screenX, y: e.screenY, moved: false };
+        document.body.classList.add('dragging');
+        send('buddy-drag-start');
+        // one tick per screen frame while held: main.js moves him to the cursor
+        const press = down;
+        const tick = () => { if (down !== press) return; send('buddy-drag-move'); requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+      });
+      john.addEventListener('pointermove', e => {
+        if (down && !down.moved && Math.hypot(e.screenX - down.x, e.screenY - down.y) > MOVE) down.moved = true;
+      });
+      function release(e, clicked) {
+        if (!down) return;
+        const wasDrag = down.moved;
+        const at = e.timeStamp;                  // when the button came up, not when main.js answers
+        down = null;
+        document.body.classList.remove('dragging');
+        if (!ipc) return;
+        ipc.invoke('buddy-drag-end').then(res => {
+          if (clicked && !wasDrag && !(res && res.moved)) onClick(at);
+        }).catch(() => {});
+      }
+      john.addEventListener('pointerup', e => release(e, true));
+      john.addEventListener('pointercancel', e => release(e, false));
+      john.addEventListener('lostpointercapture', e => release(e, false));
+
+      function onClick(at) {
+        clearTimeout(clickTimer);
+        if (lastClick && at - lastClick < DOUBLE_MS) {   // second click: open the app
+          lastClick = 0;
+          send('buddy-open');
+          return;
+        }
+        lastClick = at;
+        // One click: he talks, once it's clear it isn't the first half of a
+        // double-click (no new press since this one came up).
+        clickTimer = setTimeout(() => {
+          if (lastDown > at || lastClick !== at) return;
+          lastClick = 0;
+          send('buddy-say');
+        }, Math.max(0, DOUBLE_MS - (performance.now() - at)));
+      }
+    })();
+  </script>
+</body>
+</html>

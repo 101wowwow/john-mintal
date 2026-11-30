@@ -297,7 +297,7 @@ body.is-dragging .bucket-head { cursor: grabbing; }
 /* ── Dialogs (task editor + label manager) ───────────────────────────── */
 .sheet {
   width: min(440px, calc(100vw - 24px));
-  max-height: calc(100vh - 2 * var(--frame) - 24px);   /* stays inside the wood frame */
+  max-height: calc(100vh - 2 * var(--frame) - var(--titlebar) - 24px);   /* stays inside the wood frame */
   padding: 0;
   border: 3px solid var(--line);
   border-radius: var(--radius);
@@ -307,7 +307,7 @@ body.is-dragging .bucket-head { cursor: grabbing; }
   overflow: hidden;
 }
 .sheet::backdrop { background: rgba(29, 58, 40, 0.45); }
-.sheet-body { max-height: calc(100vh - 2 * var(--frame) - 30px); overflow-y: auto; padding: 12px 14px 8px; }
+.sheet-body { max-height: calc(100vh - 2 * var(--frame) - var(--titlebar) - 30px); overflow-y: auto; padding: 12px 14px 8px; }
 .sheet-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
 .sheet-head h2 { flex: 1; padding-top: 8px; }
 .title-input { flex: 1; min-width: 0; font-size: 18px !important; font-weight: 700; }

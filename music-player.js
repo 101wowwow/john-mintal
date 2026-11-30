@@ -487,6 +487,28 @@ const PAGE_PRELUDE = `
     return false;
   };
   const hasMedia = !!(v && (v.currentSrc || v.src));
+  // Song position/length in seconds, as the site itself shows them. The media
+  // element's own clock can't be trusted for this: YouTube Music plays a
+  // playlist gaplessly on one stream, so after a while (or after the computer
+  // wakes from sleep) the element reports the whole session (51:34 / 53:43)
+  // instead of the song. The site's player always knows the current song.
+  const clock = (s) => {
+    const el = q(s); const t = el ? (el.textContent || '').trim() : '';
+    if (!/^\\d+(:\\d{1,2}){1,2}$/.test(t)) return NaN;
+    return t.split(':').reduce((acc, n) => acc * 60 + Number(n), 0);
+  };
+  const times = () => {
+    if (has(mp, 'getCurrentTime') && has(mp, 'getDuration')) {
+      const p = Number(mp.getCurrentTime()), d = Number(mp.getDuration());
+      if (isFinite(p) && isFinite(d) && d > 0) return { pos: Math.max(0, Math.min(p, d)), dur: d };
+    }
+    if (isSC) {
+      const p = clock('.playbackTimeline__timePassed span[aria-hidden="true"]');
+      const d = clock('.playbackTimeline__duration span[aria-hidden="true"]');
+      if (isFinite(p) && isFinite(d) && d > 0) return { pos: Math.min(p, d), dur: d };
+    }
+    return { pos: hasMedia ? v.currentTime : 0, dur: hasMedia && isFinite(v.duration) ? v.duration : 0 };
+  };
   const mediaPlay = () => { const p = v.play(); if (p && p.catch) p.catch(() => {}); };
   const play = () => {
     if (isSC) {
@@ -522,7 +544,7 @@ function pageCommand(action, value) {
                  || (has(mp, 'previousVideo') && (mp.previousVideo(), true));`;
     case 'seek':
       return `if (!hasMedia) return false;
-              const d = isFinite(v.duration) ? v.duration : 0;
+              const d = times().dur;
               const t = Math.max(0, Math.min(${value}, d ? d - 0.5 : ${value}));
               if (has(mp, 'seekTo')) mp.seekTo(t, true); else v.currentTime = t;
               return true;`;
@@ -559,13 +581,14 @@ const READ_STATE = `
   if (has(mp, 'getVolume')) { volume = mp.getVolume(); if (has(mp, 'isMuted') && mp.isMuted()) volume = 0; }
   else if (v) volume = v.muted ? 0 : v.volume * 100;
   const ad = !isSC && !!((mp && mp.classList && mp.classList.contains('ad-showing')) || q('.ad-showing'));
+  const tm = hasMedia ? times() : { pos: 0, dur: 0 };
   return {
     ad,
     hasMedia,
     paused: hasMedia ? v.paused : true,
     ended: hasMedia ? v.ended : false,
-    position: hasMedia ? v.currentTime : 0,
-    duration: hasMedia && isFinite(v.duration) ? v.duration : 0,
+    position: tm.pos,
+    duration: tm.dur,
     volume, title, artist, album, artwork,
   };
 `;

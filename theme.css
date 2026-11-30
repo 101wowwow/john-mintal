@@ -101,6 +101,7 @@
   --lift:        5px;       /* height of the button under-layer */
   --gutter:      16px;
   --frame:       14px;      /* wood window frame; main.js FRAME must match */
+  --titlebar:    0px;       /* main window's top strip (html.has-titlebar below) */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -133,6 +134,79 @@ html.no-frame { --frame: 0px; }   /* so calc(100vh - 2 * var(--frame)) is right 
   overflow-y: auto;
   -webkit-app-region: no-drag;
 }
+
+/* Main window only (frame.js adds the class and the strip): a strip across
+   the top, inside the frame, holding the minimize button. main.js makes the
+   window exactly this much taller, so the page below keeps its 480 x 480. */
+/* overflow: the body does the scrolling. If <html> were left "visible" (it is
+   when the frame is off), the browser hands the body's scrolling to the
+   window instead, and the pinned body below would never scroll. */
+html.has-titlebar { --titlebar: 24px; overflow: hidden; }   /* main.js TITLEBAR must match */
+:where(html.has-titlebar) body {
+  position: fixed;
+  inset: calc(var(--frame) + var(--titlebar)) var(--frame) var(--frame);
+  height: auto;
+  overflow-y: auto;
+}
+#jm-titlebar {
+  position: fixed;
+  z-index: 2147483000;
+  top: var(--frame);
+  left: var(--frame);
+  right: var(--frame);
+  height: var(--titlebar);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 6px;
+  background: var(--line);
+  -webkit-app-region: drag;               /* drag the window by it too */
+  user-select: none;
+}
+/* with the wood frame on, the strip is one more plank of it */
+html:not(.no-frame) #jm-titlebar {
+  background: #96612f;
+  box-shadow: inset 0 -2px 0 #24140a, inset 0 2px 0 #a56d39;
+}
+/* Minimize: a small two-layer key with a "_" on it. The button itself never
+   moves (so clicks always land); its face lifts on hover and presses down. */
+.tb-min {
+  position: relative;
+  width: 26px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.tb-min .under,
+.tb-min .face {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border: 2px solid var(--line);
+  border-radius: 3px;
+}
+.tb-min .under { top: 3px; bottom: 0; background: var(--cream-dark); }
+.tb-min .face {
+  top: 0;
+  bottom: 3px;
+  background: var(--paper);
+  transition: transform 80ms steps(2, end);
+}
+.tb-min .face::after {                    /* the "_" */
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 2px;
+  height: 2px;
+  background: var(--line);
+}
+.tb-min:hover .face { transform: translateY(-1px); }
+.tb-min:active .face { transform: translateY(3px); }
+.tb-min:focus-visible { outline: 2px dashed var(--pink-dark); outline-offset: 2px; }
 
 body {
   font-family: var(--font);

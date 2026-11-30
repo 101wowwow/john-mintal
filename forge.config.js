@@ -7,7 +7,8 @@ module.exports = {
     // no extension: packager picks icon.ico on Windows, icon.icns on macOS
     icon: 'img/icon',
     // macOS only: the app shows up as "John Mintal" (menu bar, Dock, Finder).
-    // Windows keeps its existing exe name so installed copies update cleanly.
+    // Windows uses package.json's "name" (JohnMintal). Saved data stays in the
+    // old "milpitas-hack-3" folder either way (see the top of main.js).
     ...(process.platform === 'darwin' ? {
       name: 'John Mintal',
       appBundleId: 'com.mintcondition.johnmintal',
