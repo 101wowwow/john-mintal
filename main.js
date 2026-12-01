@@ -65,6 +65,12 @@ const FLING = {
 // Speech bubble window: fixed width, height fits the line (bubble.html reports it).
 const BUBBLE_WIDTH = 210;
 const BUBBLE_GUESS_HEIGHT = 110;      // to decide above/below before the text is known
+// John and his bubble stay above every other window. 'screen-saver' is the
+// highest level macOS has (above full-screen apps and the Dock); Windows only
+// has "topmost", and other topmost windows (full-screen video, pinned apps)
+// can still land on top of him, so every so often he's lifted back up.
+const ON_TOP_LEVEL = 'screen-saver';
+const ON_TOP_EVERY_MS = 2000;
 const TIMER_LAYOUT = { width: 320, height: 400 };   // timer.html layout, zoomed like the main window
 const FIRST_POPUP_DELAY_MS = 10 * 1000;
 const BG_COLOR = '#d7f0cc';           // theme.css --bg, avoids a white flash
@@ -79,6 +85,7 @@ let buddyWindow = null;               // desktop John
 let bubbleWindow = null;              // his speech bubble, while he's talking
 const timerWindows = new Map();       // schedule card id -> its timer BrowserWindow
 let mascotTimer = null;
+let onTopTimer = null;                // keeps desktop John above other windows
 let mascotCycleStartedAt = 0;         // when the current "John says hi" countdown began
 let lastBurnoutScore = 0;
 let windowSize = DEFAULT_WINDOW_SIZE;
@@ -355,10 +362,20 @@ function floatingWindow(bounds, title) {
   });
   keepLocal(win);
   keepZoom(win);
-  win.setAlwaysOnTop(true, 'floating');
+  win.setAlwaysOnTop(true, ON_TOP_LEVEL);
   // macOS: also over full-screen apps and on every desktop (Space)
   if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   return win;
+}
+
+/** Lift John (and his bubble) back above anything that got on top of him. Never takes focus. */
+function keepBuddyOnTop() {
+  if (shuttingDown || buddyDrag || buddyFling) return;   // he's moving: setBounds keeps him up anyway
+  for (const win of [buddyWindow, bubbleWindow]) {
+    if (!win || win.isDestroyed() || !win.isVisible()) continue;
+    win.setAlwaysOnTop(true, ON_TOP_LEVEL);
+    win.moveTop();
+  }
 }
 
 function buddySize() {
@@ -821,6 +838,7 @@ if (squirrelEvent || !app.requestSingleInstanceLock()) {
     musicPlayer.init();
     createMainWindow();
     createBuddy();
+    onTopTimer = setInterval(keepBuddyOnTop, ON_TOP_EVERY_MS);
     // A screen was unplugged or rearranged: bring John back onto one.
     screen.on('display-removed', () => relayoutBuddy());
     screen.on('display-metrics-changed', () => relayoutBuddy());
@@ -841,6 +859,8 @@ if (squirrelEvent || !app.requestSingleInstanceLock()) {
     shuttingDown = true;
     if (mascotTimer) clearTimeout(mascotTimer);
     mascotTimer = null;
+    clearInterval(onTopTimer);
+    onTopTimer = null;
     if (buddyDrag) clearInterval(buddyDrag.timer);
     buddyDrag = null;
     if (buddyFling) clearInterval(buddyFling.timer);
