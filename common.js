@@ -61,9 +61,11 @@
     streakCount:    'appStreakCount',
     streakDate:     'appStreakDate',
     // Unlocked hats + the rules they were unlocked under: { rules, owned: [id] }.
-    // (Copies of the app from before v1.3 kept them in "ownedHats" with
-    // much looser rules, and still do if one is opened: that key is ignored.)
+    // (Older copies kept them in "ownedHats" + "ownedHatsRulesVersion". Only
+    // v1.3's list, built under today's rules, is carried over: see ownedHats().)
     hatUnlocks:     'hatUnlocks',
+    legacyHats:     'ownedHats',
+    legacyHatRules: 'ownedHatsRulesVersion',
     selectedHat:    'selectedHat',
     playlists:      'musicPlaylists',
   };
@@ -119,7 +121,14 @@
   }
   /** Unlocked hat ids, as stored under the current rules (anything else counts as none yet). */
   function ownedHats() {
-    const saved = readJSON(KEYS.hatUnlocks, null);
+    let saved = readJSON(KEYS.hatUnlocks, null);
+    // Upgrading from v1.3: it saved hats under these same rules in the old
+    // keys, so keep them (else hats earned on a since-broken streak vanish).
+    // A pre-v1.3 copy opened since would have changed the rules number, so
+    // its looser unlocks don't come along.
+    if (!saved && Number(localStorage.getItem(KEYS.legacyHatRules)) === HAT_RULES_VERSION) {
+      saved = { rules: HAT_RULES_VERSION, owned: readJSON(KEYS.legacyHats, []) };
+    }
     if (!saved || saved.rules !== HAT_RULES_VERSION || !Array.isArray(saved.owned)) return [];
     return saved.owned.filter(id => HATS.some(h => h.id === id));
   }
