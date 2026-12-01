@@ -13,6 +13,7 @@
     prev: $('btn-prev'), play: $('btn-play'), next: $('btn-next'),
     playIcon: document.querySelector('#btn-play use'),
     vol: $('vol'), volNum: $('vol-num'),
+    shuffle: $('btn-shuffle'), repeat: $('btn-repeat'), repeatText: $('repeat-text'),
     show: $('btn-show'), showText: $('btn-show-text'), stop: $('btn-stop'),
     err: $('np-error'),
     form: $('add-form'), url: $('pl-url'), name: $('pl-name'), addMsg: $('add-msg'),
@@ -23,8 +24,12 @@
   let state = {
     active: false, playing: false, visible: false, title: '', artist: '', album: '',
     artwork: '', position: 0, duration: 0, volume: 60, url: '', error: null, source: '',
+    shuffle: false, repeat: 'off',
     accounts: { youtube: false, soundcloud: false, spotify: null },
   };
+  // repeat button: each press steps to the next mode (like the music apps do)
+  const REPEAT_NEXT = { off: 'all', all: 'one', one: 'off' };
+  const REPEAT_TEXT = { off: 'repeat', all: 'repeat all', one: 'repeat one' };
   const MAX_PLAYLISTS = 300;
   const SERVICE_NAMES = { youtube: 'yt music', soundcloud: 'soundcloud', spotify: 'spotify' };
   let volumeDragging = false;
@@ -173,6 +178,16 @@
     el.play.disabled = !ipc;
     el.show.disabled = !ipc;
     el.showText.textContent = st.source === 'spotify' ? 'open spotify' : st.visible ? 'hide player' : 'show player';
+    const shuffle = !!st.shuffle;
+    const repeat = REPEAT_TEXT[st.repeat] ? st.repeat : 'off';
+    el.shuffle.classList.toggle('is-selected', shuffle);
+    el.shuffle.setAttribute('aria-pressed', String(shuffle));
+    el.shuffle.title = `Shuffle: ${shuffle ? 'on' : 'off'}`;
+    el.repeat.classList.toggle('is-selected', repeat !== 'off');
+    el.repeat.setAttribute('aria-pressed', String(repeat !== 'off'));
+    el.repeatText.textContent = REPEAT_TEXT[repeat];
+    el.repeat.title = `Repeat: ${{ off: 'off', all: 'the whole playlist', one: 'this song' }[repeat]} (click to change)`;
+    el.shuffle.disabled = el.repeat.disabled = !ipc;
     if (!volumeDragging && Number.isFinite(Number(st.volume))) {
       el.vol.value = String(Math.round(st.volume));
       el.volNum.textContent = String(Math.round(st.volume));
@@ -203,6 +218,17 @@
   el.prev.addEventListener('click', () => send('prev'));
   el.next.addEventListener('click', () => send('next'));
   el.stop.addEventListener('click', () => send('stop'));
+  // Shuffle/repeat: show the change at once; main applies it (or keeps it for the next playlist).
+  el.shuffle.addEventListener('click', () => {
+    const value = !state.shuffle;
+    render({ shuffle: value });
+    send('shuffle', { value });
+  });
+  el.repeat.addEventListener('click', () => {
+    const value = REPEAT_NEXT[state.repeat] || 'all';
+    render({ repeat: value });
+    send('repeat', { value });
+  });
   el.show.addEventListener('click', () => send(state.visible ? 'hide' : 'show'));
 
   el.seek.addEventListener('click', (e) => {

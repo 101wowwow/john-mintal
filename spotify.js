@@ -316,6 +316,11 @@ const next     = () => api('POST', '/me/player/next');
 const previous = () => api('POST', '/me/player/previous');
 const seek     = (sec) => api('PUT', `/me/player/seek?position_ms=${Math.max(0, Math.round(sec * 1000))}`);
 const volume   = (pct) => api('PUT', `/me/player/volume?volume_percent=${Math.max(0, Math.min(100, Math.round(pct)))}`);
+// repeat: ours is 'off' | 'all' | 'one'; Spotify calls them off / context / track
+const REPEAT_TO_API = { off: 'off', all: 'context', one: 'track' };
+const REPEAT_FROM_API = { off: 'off', context: 'all', track: 'one' };
+const shuffle  = (on) => api('PUT', `/me/player/shuffle?state=${on ? 'true' : 'false'}`);
+const repeat   = (mode) => api('PUT', `/me/player/repeat?state=${REPEAT_TO_API[mode] || 'off'}`);
 
 /** What's playing right now, shaped like the music state. */
 async function nowPlaying() {
@@ -332,6 +337,8 @@ async function nowPlaying() {
     position: Math.round((p.progress_ms || 0) / 1000),
     duration: Math.round((item.duration_ms || 0) / 1000),
     volume: p.device && Number.isFinite(p.device.volume_percent) ? p.device.volume_percent : null,
+    shuffle: typeof p.shuffle_state === 'boolean' ? p.shuffle_state : null,
+    repeat: REPEAT_FROM_API[p.repeat_state] || null,
     contextUri: (p.context && p.context.uri) || '',
   };
 }
@@ -340,5 +347,5 @@ function dispose() { cancelPending(null); }
 
 module.exports = {
   REDIRECT_URI, status, connect, disconnect, playlists,
-  play, resume, pause, next, previous, seek, volume, nowPlaying, dispose,
+  play, resume, pause, next, previous, seek, volume, shuffle, repeat, nowPlaying, dispose,
 };

@@ -15,6 +15,7 @@
 //
 // MusicState = { active, playing, visible, title, artist, album, artwork,
 //                position, duration, volume, url, error,
+//                shuffle: bool, repeat: 'off' | 'all' | 'one',
 //                source: '' | 'youtube' | 'soundcloud' | 'spotify',
 //                accounts: { youtube: bool, soundcloud: bool, spotify: spotify.status() } }
 //
@@ -87,6 +88,18 @@ let lastBroadcast = '';
 let desiredVolume = null;          // volume the user picked (re-applied after track changes)
 let volumeSeq = 0;                 // bumped by every 'volume' command; a poll started before one is stale
 let errorHoldUntil = 0;            // a fresh command error stays visible at least until this time
+// Shuffle + repeat. want* is the user's choice (null: none yet, follow the
+// site). After a load or a toggle it's pressed into the page, then checked
+// (up to modesPending more tries); the rest of the time the page is the
+// truth, so its own buttons (in the player window) work too.
+const REPEAT_MODES = ['off', 'all', 'one'];
+const MODES_SETTLE_MS = 1500;      // give a page (or Spotify) this long to react before reading it back
+const MODES_TRIES = 3;
+let wantShuffle = null;
+let wantRepeat = null;
+let modesPending = 0;
+let modesAfterLoad = 0;            // pending because of a new page (when it loaded): wait for music, the site may still set its own
+let modesHoldUntil = 0;            // until then, reads of shuffle/repeat are too early to trust
 let kick = null;                   // { at, until } pending autoplay nudge
 let initialized = false;
 
@@ -99,6 +112,7 @@ function blankState() {
     title: '', artist: '', album: '', artwork: '',
     position: 0, duration: 0,
     volume: desiredVolume == null ? 60 : desiredVolume,
+    shuffle: !!wantShuffle, repeat: wantRepeat || 'off',
     url: '', error: null, source: '',
   };
 }
@@ -380,6 +394,7 @@ async function checkAccounts() {
 function reloadPlayer() {
   if (!playerAlive()) return;
   kick = { at: Date.now() + AUTOPLAY_KICK_MS, until: Date.now() + AUTOPLAY_KICK_GIVE_UP_MS };
+  reapplyModes();
   player.webContents.reload();
 }
 
@@ -592,6 +607,25 @@ const PAGE_PRELUDE = `
     if (has(mp, 'pauseVideo')) { mp.pauseVideo(); return true; }
     return false;
   };
+  // Shuffle/repeat buttons in the site's player bar. (YT Music's bar has a
+  // second copy of repeat in its overflow menu: #expand-repeat.)
+  const SHUFFLE_BTN = isSC ? 'button.shuffleControl' : 'ytmusic-player-bar .shuffle';
+  const REPEAT_BTN = isSC ? 'button.repeatControl' : 'ytmusic-player-bar .repeat:not(#expand-repeat)';
+  const REPEAT_ORDER = isSC ? ['off', 'one', 'all'] : ['off', 'all', 'one'];   // what each click steps through
+  const readModes = () => {
+    let shuffle = null, repeat = null;
+    const sb = q(SHUFFLE_BTN), rb = q(REPEAT_BTN);
+    if (isSC) {
+      if (sb) shuffle = sb.classList.contains('m-shuffling');
+      if (rb) repeat = rb.classList.contains('m-one') ? 'one' : rb.classList.contains('m-all') ? 'all' : 'off';
+    } else {
+      const bar = q('ytmusic-player-bar');
+      if (bar && sb) shuffle = bar.hasAttribute('shuffle-on');
+      const rm = bar && rb ? bar.getAttribute('repeat-mode') : null;
+      if (rm) repeat = rm === 'ONE' ? 'one' : rm === 'ALL' ? 'all' : 'off';
+    }
+    return { shuffle, repeat };
+  };
 `;
 
 function pageCommand(action, value) {
@@ -615,6 +649,16 @@ function pageCommand(action, value) {
       return `if (has(mp, 'setVolume')) { mp.setVolume(${value}); if (${value} > 0 && has(mp, 'unMute')) mp.unMute(); }
               if (v) { v.volume = ${value} / 100; if (${value} > 0) v.muted = false; }
               return !!(v || mp);`;
+    case 'modes':   // value = { shuffle: bool | null, repeat: mode | null }; null = leave it
+      return `const want = ${JSON.stringify(value)};
+              const cur = readModes();
+              let did = false;
+              if (typeof want.shuffle === 'boolean' && cur.shuffle !== null && cur.shuffle !== want.shuffle) did = click(SHUFFLE_BTN) || did;
+              if (want.repeat && cur.repeat !== null && cur.repeat !== want.repeat) {
+                const n = (REPEAT_ORDER.indexOf(want.repeat) - REPEAT_ORDER.indexOf(cur.repeat) + 3) % 3;
+                for (let i = 0; i < n; i++) did = click(REPEAT_BTN) || did;
+              }
+              return did;`;
     default: return 'return false;';
   }
 }
@@ -645,9 +689,12 @@ const READ_STATE = `
   else if (v) volume = v.muted ? 0 : v.volume * 100;
   const ad = !isSC && !!((mp && mp.classList && mp.classList.contains('ad-showing')) || q('.ad-showing'));
   const tm = hasMedia ? times() : { pos: 0, dur: 0 };
+  const modes = readModes();
   return {
     ad,
     hasMedia,
+    shuffle: modes.shuffle,
+    repeat: modes.repeat,
     paused: hasMedia ? v.paused : true,
     ended: hasMedia ? v.ended : false,
     position: tm.pos,
@@ -703,6 +750,24 @@ async function poll() {
       else desiredVolume = patch.volume;
     }
 
+    // Shuffle/repeat (see wantShuffle): press the user's choice in once
+    // something is playing, else follow the page.
+    if (Date.now() >= modesHoldUntil && (r.shuffle != null || r.repeat != null)) {
+      const differs = (wantShuffle != null && r.shuffle != null && r.shuffle !== wantShuffle)
+        || (wantRepeat != null && r.repeat != null && r.repeat !== wantRepeat);
+      if (modesPending > 0) {
+        // (music never starting doesn't hold it up forever)
+        if (r.hasMedia || Date.now() - modesAfterLoad > AUTOPLAY_KICK_GIVE_UP_MS) {
+          if (differs) { modesPending--; pushModes(); } else modesPending = 0;
+        }
+      } else {
+        if (r.shuffle != null) wantShuffle = !!r.shuffle;
+        if (REPEAT_MODES.includes(r.repeat)) wantRepeat = r.repeat;
+      }
+    }
+    patch.shuffle = !!wantShuffle;
+    patch.repeat = wantRepeat || 'off';
+
     // One-time autoplay nudge after a load.
     if (kick && Date.now() >= kick.at) {
       if (patch.playing || Date.now() > kick.until) kick = null;
@@ -714,6 +779,18 @@ async function poll() {
   } finally {
     pollInFlight = false;
   }
+}
+
+/** Press the wanted shuffle/repeat into the player page (only the buttons that differ). */
+function pushModes() {
+  modesHoldUntil = Date.now() + MODES_SETTLE_MS;
+  return runInPage(pageCommand('modes', { shuffle: wantShuffle, repeat: wantRepeat }));
+}
+/** A new page in the player: its buttons start however the site likes, so apply ours again. */
+function reapplyModes() {
+  modesPending = MODES_TRIES;
+  modesAfterLoad = Date.now();
+  modesHoldUntil = 0;
 }
 
 function startPolling() {
@@ -774,6 +851,13 @@ async function spotifyPoll() {
       duration: Math.round(num(np.duration, 0, 1e6)),
     };
     if (np.volume != null && !spotifyVolTimer) patch.volume = Math.round(num(np.volume, 0, 100));
+    // shuffle/repeat: follow the Spotify app (unless a toggle here is still on its way)
+    if (Date.now() >= modesHoldUntil) {
+      if (np.shuffle != null) wantShuffle = !!np.shuffle;
+      if (REPEAT_MODES.includes(np.repeat)) wantRepeat = np.repeat;
+      patch.shuffle = !!wantShuffle;
+      patch.repeat = wantRepeat || 'off';
+    }
     // follow the Spotify app if the user switches playlists there
     if (np.contextUri) { const r = resolveMusicUrl(np.contextUri); if (r.url) patch.url = r.url; }
     if (state.error && Date.now() >= errorHoldUntil) patch.error = null;
@@ -798,6 +882,10 @@ async function loadSpotify(target) {
   startSpotifyPolling();
   try {
     await spotify.play(target.uri);
+    // carry the shuffle/repeat picked here over to the Spotify app
+    modesHoldUntil = Date.now() + 2 * SPOTIFY_POLL_MS;
+    if (wantShuffle != null) await spotify.shuffle(wantShuffle).catch(() => {});
+    if (wantRepeat != null) await spotify.repeat(wantRepeat).catch(() => {});
   } catch (e) {
     errorHoldUntil = Date.now() + 8000;
     update({ error: e.message });
@@ -817,6 +905,12 @@ async function spotifyCommand(action, p) {
         break;
       case 'next':   await spotify.next(); break;
       case 'prev':   await spotify.previous(); break;
+      case 'shuffle': case 'repeat':
+        setModes(action, p.value);
+        modesHoldUntil = Date.now() + 2 * SPOTIFY_POLL_MS;   // polls before Spotify catches up would undo it
+        if (action === 'shuffle') await spotify.shuffle(wantShuffle);
+        else await spotify.repeat(wantRepeat);
+        break;
       case 'seek': {
         const t = Math.max(0, Math.min(Number(p.value) || 0, 1e6));
         await spotify.seek(t);
@@ -945,10 +1039,18 @@ async function importPlaylists() {
 
 // ── Commands ────────────────────────────────────────────────────────────────
 
+/** The shuffle/repeat buttons on the music page: remember the choice and show it right away. */
+function setModes(action, value) {
+  if (action === 'shuffle') wantShuffle = value === true;
+  else wantRepeat = REPEAT_MODES.includes(value) ? value : 'off';
+  update({ shuffle: !!wantShuffle, repeat: wantRepeat || 'off' });
+}
+
 function loadIntoPlayer(url, source) {
   if (state.source === 'spotify') { spotify.pause().catch(() => {}); stopSpotifyPolling(); }
   const win = ensurePlayer();
   kick = { at: Date.now() + AUTOPLAY_KICK_MS, until: Date.now() + AUTOPLAY_KICK_GIVE_UP_MS };
+  reapplyModes();
   update({ active: true, playing: false, title: '', artist: '', album: '', artwork: '', position: 0, duration: 0, url, source, error: null });
   win.loadURL(url).catch(() => { /* did-fail-load reports real failures */ });
   startPolling();
@@ -1026,6 +1128,7 @@ async function command(payload) {
       if (!playerAlive()) {
         // Nothing loaded yet: open YT Music's home page so the user can browse.
         ensurePlayer();
+        reapplyModes();
         update({ active: true, url: YT_HOME, source: 'youtube', error: null });
         player.loadURL(YT_HOME).catch(() => {});
         startPolling();
@@ -1066,6 +1169,16 @@ async function command(payload) {
       if (ok === true) update({ position: Math.round(state.duration ? Math.min(t, state.duration) : t) });
       return getState();
     }
+    case 'shuffle': case 'repeat':
+      // nothing playing yet: just remembered, and applied to whatever plays next
+      setModes(action, p.value);
+      if (playerAlive()) {
+        // the next polls check it took (still loading: once music starts, as after any load)
+        if (modesPending === 0) modesAfterLoad = 0;
+        modesPending = MODES_TRIES;
+        await pushModes();
+      }
+      return getState();
     case 'volume': {
       const value = Number(p.value);
       if (!Number.isFinite(value)) return getState();

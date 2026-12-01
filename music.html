@@ -64,7 +64,13 @@
     .controls { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
     .controls .btn { margin-bottom: 0; }
     .btn--play { width: 52px; min-height: 52px; padding: 0; }
-    .vol { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin-left: 6px; color: var(--ink-soft); }
+    /* right of the buttons: shuffle + repeat, with the volume under them */
+    .vol-col { flex: 1; min-width: 0; margin-left: 6px; }
+    .modes { display: flex; gap: 14px; margin-bottom: 6px; position: relative; top: -5px; }
+    .modes .btn { flex: 1; min-width: 0; min-height: 24px; gap: 4px; padding: 2px 6px; font-size: 11px; white-space: nowrap; --lift: 3px; border-width: 2px; }
+    .modes .ico { width: 10px; height: 10px; }
+    .modes .btn:not(.is-selected) { --text: var(--ink-soft); }
+    .vol { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); }
     .vol input { flex: 1; min-width: 0; }
     .vol-num { width: 26px; text-align: right; font-family: var(--font-label); font-size: 11px; }
 
@@ -128,6 +134,8 @@
     <symbol id="i-next" viewBox="0 0 9 9"><path d="M0 0h2v9H0zM2 1h1v7H2zM3 2h1v5H3zM4 3h1v3H4zM5 4h1v1H5zM7 0h2v9H7z" /></symbol>
     <symbol id="i-prev" viewBox="0 0 9 9"><path d="M0 0h2v9H0zM3 4h1v1H3zM4 3h1v3H4zM5 2h1v5H5zM6 1h1v7H6zM7 0h2v9H7z" /></symbol>
     <symbol id="i-vol" viewBox="0 0 9 9"><path d="M0 3h2v3H0zM2 2h1v5H2zM3 1h1v7H3zM4 0h1v9H4zM6 3h1v3H6zM7 1h1v1H7zM8 2h1v5H8zM7 7h1v1H7z" /></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 10 9"><path d="M0 1h3v1H0zM3 2h1v1H3zM4 3h1v1H4zM5 4h1v1H5zM6 5h1v1H6zM7 6h1v1H7zM8 6h1v3H8zM9 7h1v1H9zM0 7h3v1H0zM3 6h1v1H3zM4 5h1v1H4zM6 3h1v1H6zM7 2h1v1H7zM8 0h1v3H8zM9 1h1v1H9z" /></symbol>
+    <symbol id="i-repeat" viewBox="0 0 9 9"><path d="M1 1h7v1H1zM6 0h1v1H6zM6 2h1v1H6zM0 2h1v3H0zM8 4h1v3H8zM1 7h7v1H1zM2 6h1v1H2zM2 8h1v1H2z" /></symbol>
     <symbol id="i-x" viewBox="0 0 8 8"><path d="M0 0h2v1H0zM6 0h2v1H6zM1 1h2v1H1zM5 1h2v1H5zM2 2h4v1H2zM3 3h2v2H3zM2 5h4v1H2zM1 6h2v1H1zM5 6h2v1H5zM0 7h2v1H0zM6 7h2v1H6z" /></symbol>
     <symbol id="i-stop" viewBox="0 0 7 7"><path d="M0 0h7v7H0z" /></symbol>
     <symbol id="i-window" viewBox="0 0 9 9"><path d="M0 0h9v3H0zM0 3h1v6H0zM8 3h1v6H8zM1 8h7v1H1z" /></symbol>
@@ -164,11 +172,21 @@
         <button class="btn btn--icon" id="btn-prev" type="button" title="Previous"><svg class="ico"><use href="#i-prev" /></svg></button>
         <button class="btn btn--mint btn--play" id="btn-play" type="button" title="Play"><svg class="ico ico--lg"><use href="#i-play" /></svg></button>
         <button class="btn btn--icon" id="btn-next" type="button" title="Next"><svg class="ico"><use href="#i-next" /></svg></button>
-        <label class="vol" title="Volume">
-          <svg class="ico"><use href="#i-vol" /></svg>
-          <input type="range" id="vol" min="0" max="100" step="1" value="60" aria-label="Volume" />
-          <span class="vol-num" id="vol-num">60</span>
-        </label>
+        <div class="vol-col">
+          <div class="modes">
+            <button class="btn btn--sm" id="btn-shuffle" type="button" aria-pressed="false" title="Shuffle: off">
+              <svg class="ico ico--xs"><use href="#i-shuffle" /></svg><span>shuffle</span>
+            </button>
+            <button class="btn btn--sm" id="btn-repeat" type="button" aria-pressed="false" title="Repeat: off">
+              <svg class="ico ico--xs"><use href="#i-repeat" /></svg><span id="repeat-text">repeat</span>
+            </button>
+          </div>
+          <label class="vol" title="Volume">
+            <svg class="ico"><use href="#i-vol" /></svg>
+            <input type="range" id="vol" min="0" max="100" step="1" value="60" aria-label="Volume" />
+            <span class="vol-num" id="vol-num">60</span>
+          </label>
+        </div>
       </div>
 
       <div class="np-actions">

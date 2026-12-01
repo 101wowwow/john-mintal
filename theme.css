@@ -113,17 +113,28 @@ html, body {
 
 /* Wood picture frame around every window. main.js makes each window
    2 x --frame bigger than its layout, so pages keep their exact size inside:
-   the frame is the root's border (img/frame.svg, 9-sliced) and the page
-   (body) fills the space inside it and does the scrolling. The frame is also
-   a handle for dragging the window. The floating John popup opts out with
-   <html class="no-frame">. */
+   the frame is the root's border and the page (body) fills the space inside
+   it and does the scrolling. The frame is also a handle for dragging the
+   window. The floating John popup opts out with <html class="no-frame">.
+   Plain CSS on purpose, no image: an image border has to load again on
+   every page switch, and until it did the frame showed up solid dark.
+   Flat wood: 2px dark outline (::before), wood, 2px dark inner line (::after). */
 html:not(.no-frame) {
-  border: var(--frame) solid #5c3417;
-  border-image: url('img/frame.svg') 8 stretch;
+  border: var(--frame) solid #a56d39;
   background: #5c3417;
   overflow: hidden;
   -webkit-app-region: drag;
 }
+html:not(.no-frame)::before,
+html:not(.no-frame)::after {
+  content: '';
+  position: fixed;
+  z-index: 2147482000;                    /* over the page, under the titlebar strip */
+  pointer-events: none;
+  border: 2px solid #3a2112;
+}
+html:not(.no-frame)::before { inset: 0; }
+html:not(.no-frame)::after { inset: calc(var(--frame) - 2px); border-color: #5c3417; }
 html.no-frame { --frame: 0px; }   /* so calc(100vh - 2 * var(--frame)) is right either way */
 /* :where keeps this at plain "body" strength, so pages can still set their
    own overflow and drag regions */

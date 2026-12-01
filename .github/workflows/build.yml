@@ -1,6 +1,6 @@
 # Builds John Mintal for Mac and Windows on GitHub's own computers.
 #
-#   Push a tag like v1.0.1  -> builds both, then makes a GitHub Release with the files
+#   Push a tag like v1.4.2  -> builds both, then makes a GitHub Release with the files
 #   Actions tab > "Build John Mintal" > Run workflow -> test build, files under the run (no release)
 
 name: Build John Mintal
@@ -86,15 +86,18 @@ jobs:
     needs: [mac, windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4       # for RELEASE_NOTES.md
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
 
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          body: |
+      # The release page: what's new (RELEASE_NOTES.md: rewrite it for each
+      # release), then how to download and open the app (the same every time).
+      - name: Write release description
+        env:
+          DOWNLOAD: |
             ## Download
 
             - **Windows:** `John-Mintal-Windows-Setup.exe`
@@ -114,3 +117,11 @@ jobs:
             ## Opening on Windows
 
             Run the Setup. If Windows SmartScreen pops up, click **More info > Run anyway**.
+        run: |
+          { cat RELEASE_NOTES.md; printf '\n'; printf '%s\n' "$DOWNLOAD"; } > release-body.md
+          cat release-body.md
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body_path: release-body.md
