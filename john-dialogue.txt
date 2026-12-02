@@ -118,7 +118,7 @@ john says: stress is above 40%. let's take three slow, deep breaths together... 
 
 # speech bubble when the closet opens
 [closet.hello]
-pick a fit for me. make me look bussin :)
+pick a fit for me. im super archive ballhog fr >:)
 
 # ...or this, if no hats are unlocked yet
 [closet.no-hats-yet]
@@ -137,6 +137,9 @@ the shiesty. is john a YN?!?!
 [closet.wear.hat3]
 yo i wish i could skate. then i could wear this backwards lmao
 
+[closet.wear.hat4]
+ear muffs on. i literally cannot hear ur negativity rn
+
 # under the streak: what's left for the next hat. {hat} = hat name,
 # {days} = e.g. "1 more day" / "3 more days",
 # {checkins} = e.g. "1 more check-in" / "4 more check-ins"
@@ -153,7 +156,7 @@ yo i wish i could skate. then i could wear this backwards lmao
 {days} + {checkins} until the {hat}. lock in
 
 [closet.all-hats]
-every hat unlocked. ur aura is actually insane omg
+every hat unlocked. ur so tuff omg
 
 
 # hat info (the blue "i" button on each hat): what the hat is
@@ -165,6 +168,9 @@ a black ski mask with eye holes. stealth mode: ON. nobody's catching john lackin
 
 [closet.info.hat3]
 a minty fresh ball cap. sporty, clean, certified skater energy (he cannot skate)
+
+[closet.info.hat4]
+fluffy white ear muffs on a braided band. cozy season is here and john's ears are staying warm (does he even have ears??)
 
 # hat info: how to get it (shown in italics under the description).
 # The numbers themselves are set in common.js (HATS).

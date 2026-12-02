@@ -57,6 +57,7 @@
   // ── Storage keys shared across pages ───────────────────────────────────────
   const KEYS = {
     questionnaires: 'dailyQuestionnaireEntries',
+    checkinDraft:   'checkinDraft',             // check-in picks/notes not saved yet ({ date, ...fields }, today only)
     board:          'scheduleBoard',            // schedule page: buckets, tasks, labels
     streakCount:    'appStreakCount',
     streakDate:     'appStreakDate',
@@ -67,6 +68,7 @@
     legacyHats:     'ownedHats',
     legacyHatRules: 'ownedHatsRulesVersion',
     selectedHat:    'selectedHat',
+    hatVariants:    'hatVariants',              // { hatId: variantId } for hats with looks to pick (ear muff band)
     playlists:      'musicPlaylists',
   };
 
@@ -84,6 +86,12 @@
   const HATS = [
     { id: 'hat1', label: 'Sun hat',  src: 'img/hat1.png', streak: 5,  checkins: 0 },
     { id: 'hat3', label: 'Ball cap', src: 'img/hat3.png', streak: 15, checkins: 5 },
+    { id: 'hat4', label: 'Ear muffs', src: 'img/hat4.png', streak: 20, checkins: 10,
+      // pick-a-look: the first is the default; same size art, so one HAT_FIT fits all
+      variants: { label: 'band', options: [
+        { id: 'tan',   label: 'tan',   src: 'img/hat4.png',       swatch: '#ddbe81' },
+        { id: 'white', label: 'white', src: 'img/hat4-white.png', swatch: '#f4f4f2' },
+      ] } },
     { id: 'hat2', label: 'Shiesty',  src: 'img/hat2.png', streak: 30, checkins: 15 },
   ];
   // Bump when the rules above change: hats unlocked under older rules are
@@ -104,6 +112,9 @@
       // transparent eye holes are solved to land on John's eyes
       hat2: { left: 49,   top: -9.9,  width: 41.9, rotate: 24.9 },
       hat3: { left: 55.7, top: -19.3, width: 42.2, rotate: 22 },
+      // hat4 is ear muffs: band over the head, muffs on the ears, so it
+      // tilts the full 30deg with his face (the bust fit, scaled and turned)
+      hat4: { left: 48.8, top: -4.9,  width: 53.3, rotate: 30 },
     },
     // img/john-bust.png (320x440): head is the circle at the top, centered;
     // eyes are just above the head's middle, so brims stay above ~25%
@@ -111,6 +122,8 @@
       hat1: { left: -11.2, top: -19,   width: 130.1, rotate: 0 },
       hat2: { left: 0.8,   top: -11.8, width: 107.9, rotate: -4.5 },  // shiesty: eye holes on eyes
       hat3: { left: -13.4, top: -33.9, width: 111.8, rotate: 5 },
+      // ear muffs: drawn on this sprite's own 8px pixel grid, so 1:1 here
+      hat4: { left: -17.5, top: -5.5,  width: 135,   rotate: 0 },
     },
   };
   /** The equipped hat's id, or null. A hat that isn't unlocked can't be worn. */
@@ -139,13 +152,33 @@
    * @param {'wave'|'bust'} kind  which John sprite the hat sits on
    * @param {string|null} [hatId] defaults to the equipped hat
    */
+  /** The look picked for a hat with variants (the first one until something is picked), or null. */
+  function hatVariant(hat) {
+    if (!hat || !hat.variants) return null;
+    const opts = hat.variants.options;
+    const picked = readJSON(KEYS.hatVariants, {});
+    return opts.find(o => picked && o.id === picked[hat.id]) || opts[0];
+  }
+  /** Image for a hat, in its picked look. */
+  function hatSrc(hat) {
+    const v = hatVariant(hat);
+    return v ? v.src : hat.src;
+  }
+  function setHatVariant(hatId, variantId) {
+    const hat = HATS.find(h => h.id === hatId);
+    if (!hat || !hat.variants || !hat.variants.options.some(o => o.id === variantId)) return false;
+    const picked = readJSON(KEYS.hatVariants, {});
+    return writeJSON(KEYS.hatVariants, { ...(picked && typeof picked === 'object' ? picked : {}), [hatId]: variantId });
+  }
+
   function applyHat(hatEl, kind, hatId) {
     if (!hatEl) return;
     const id = hatId === undefined ? getSelectedHat() : hatId;
     const hat = HATS.find(h => h.id === id);
     const fit = hat && HAT_FIT[kind] && HAT_FIT[kind][hat.id];
     if (!fit) { hatEl.classList.add('hidden'); hatEl.removeAttribute('src'); return; }
-    hatEl.src = hat.src;
+    const src = hatSrc(hat);
+    if (hatEl.getAttribute('src') !== src) hatEl.src = src;
     hatEl.alt = hat.label;
     Object.assign(hatEl.style, {
       position: 'absolute',
@@ -163,7 +196,28 @@
   /** Re-apply the hat whenever another window changes the selection. */
   function watchHat(hatEl, kind) {
     applyHat(hatEl, kind);
-    window.addEventListener('storage', e => { if (e.key === KEYS.selectedHat) applyHat(hatEl, kind); });
+    window.addEventListener('storage', e => {
+      if (e.key === KEYS.selectedHat || e.key === KEYS.hatVariants) applyHat(hatEl, kind);
+    });
+  }
+
+  // ── Blinking (desktop John and the home page John) ────────────────────────
+  // Like a person does, about 15-20 times a minute (random gaps, so it doesn't
+  // feel like a timer); now and then a quick double blink. setShut(true) closes
+  // his eyes, setShut(false) opens them.
+  const BLINK_MS = 140;
+  const BLINK_EVERY = [2e3, 6e3];                // min / max wait between blinks
+  const DOUBLE_BLINK = 0.1;                      // chance a blink comes as a pair
+  function startBlinking(setShut) {
+    const blinkOnce = done => {
+      setShut(true);
+      setTimeout(() => { setShut(false); if (done) done(); }, BLINK_MS);
+    };
+    const next = () => setTimeout(() => {
+      blinkOnce(() => { if (Math.random() < DOUBLE_BLINK) setTimeout(() => blinkOnce(), 180); });
+      next();
+    }, BLINK_EVERY[0] + Math.random() * (BLINK_EVERY[1] - BLINK_EVERY[0]));
+    next();
   }
 
   // ── Daily streak (counted when the app is opened, not when the store is) ──
@@ -269,6 +323,7 @@
     ipc, localDate, parseLocalDate, daysAgo, daysBetween, shortDate,
     readJSON, writeJSON, esc, KEYS,
     HATS, HAT_FIT, getSelectedHat, applyHat, watchHat, touchStreak,
+    hatVariant, hatSrc, setHatVariant, startBlinking,
     currentStreak, checkinDays, meetsHat, unlockHats,
     toScore, line, lineHTML,
   };

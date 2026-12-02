@@ -185,24 +185,8 @@
         ouchTimer = setTimeout(() => { ouch = false; showFace(); }, OUCH_MS);
       });
 
-      // Blink like a person does, about 15-20 times a minute (random gaps, so
-      // it doesn't feel like a timer); now and then a quick double blink.
-      const BLINK_MS = 140;
-      const BLINK_EVERY = [2e3, 6e3];                // min / max wait between blinks
-      const DOUBLE_BLINK = 0.1;                      // chance a blink comes as a pair
-      function blinkOnce(done) {
-        blinking = true;
-        showFace();
-        setTimeout(() => { blinking = false; showFace(); if (done) done(); }, BLINK_MS);
-      }
-      function scheduleBlink() {
-        const [min, max] = BLINK_EVERY;
-        setTimeout(() => {
-          blinkOnce(() => { if (Math.random() < DOUBLE_BLINK) setTimeout(() => blinkOnce(), 180); });
-          scheduleBlink();
-        }, min + Math.random() * (max - min));
-      }
-      scheduleBlink();
+      // Blink (timing shared with the home page John: common.js startBlinking)
+      JM.startBlinking(shut => { blinking = shut; showFace(); });
 
       function onClick(at) {
         clearTimeout(clickTimer);

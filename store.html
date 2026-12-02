@@ -159,6 +159,31 @@
     .info-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
     .info-close { flex: 0 0 auto; align-self: flex-start; width: 34px; min-height: 34px; padding: 0; margin: 0; font-family: var(--font-label); }
     .info-sheet.is-locked .item-art img { filter: brightness(0) opacity(0.25); }
+    /* try-on: a little mirror with John wearing this hat (locked ones too,
+       so you can see what you're working toward) */
+    .info-try {
+      position: relative;
+      height: 140px;
+      margin: 0 0 12px;
+      overflow: hidden;
+      background: var(--sky);
+      border: 3px solid var(--line);
+      border-radius: var(--radius-sm);
+    }
+    .info-try .label { position: absolute; top: 6px; left: 8px; z-index: 1; color: var(--ink); }
+    /* pick-a-look (the ear muffs' band color): shows on the try-on right away */
+    .info-variants { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 6px; }
+    .info-variants .label { margin-right: 2px; }
+    .info-variants .btn { gap: 6px; }
+    .swatch { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-radius: 2px; }
+    .info-try-john {
+      position: absolute;
+      left: 50%;
+      bottom: -34px;           /* sunk like the big mirror: head and shoulders */
+      width: 84px;
+      margin-left: -42px;
+    }
+    .info-try-john > img:first-child { width: 100%; height: auto; }
     .info-desc { margin: 0 0 10px; font-size: 14px; }
     .info-req { margin: 0; padding-top: 10px; border-top: 2px dashed var(--line-soft); font-size: 13px; color: var(--ink-soft); }
     .info-progress { margin: 4px 0 0; font-size: 12px; color: var(--ink-faint); }
@@ -210,6 +235,14 @@
         <span class="chip" id="info-chip"></span>
       </div>
       <button class="btn btn--sm info-close" type="button" id="info-close" aria-label="Close">x</button>
+    </div>
+    <div class="info-variants hidden" id="info-variants" role="group"></div>
+    <div class="info-try" aria-hidden="true">
+      <span class="label">try-on</span>
+      <div class="info-try-john bob">
+        <img src="img/john-bust.png" alt="" class="px" />
+        <img alt="" class="hidden" id="info-try-hat" />
+      </div>
     </div>
     <p class="info-desc" id="info-desc"></p>
     <p class="info-req"><em id="info-req"></em></p>
@@ -296,7 +329,7 @@
             : `<span class="chip chip--locked">${esc(ruleChip(h))}</span>`;
           const art = isNone
             ? '<img src="img/john-bust.png" alt="" class="px">'
-            : `<img src="${esc(h.src)}" alt="" class="px">`;
+            : `<img src="${esc(JM.hatSrc(h))}" alt="" class="px">`;
           const btn = on
             ? '<button class="btn btn--sm is-selected" type="button" aria-pressed="true">wearing</button>'
             : has
@@ -321,11 +354,37 @@
       // split first, then escape: escaping turns ' into &#39;, whose digits must not be wrapped
       const withNums = text => String(text).split(/(\d+)/)
         .map((part, i) => (i % 2 ? `<span class="num">${part}</span>` : esc(part))).join('');
+      const variantsEl = document.getElementById('info-variants');
+      let infoHat = null;
+      /** The hat's art in the sheet: its icon, the try-on, and the look picker (if it has looks). */
+      function renderInfoArt() {
+        const hat = infoHat;
+        document.getElementById('info-img').src = JM.hatSrc(hat);
+        JM.applyHat(document.getElementById('info-try-hat'), 'bust', hat.id);   // try-on, even if locked
+        variantsEl.classList.toggle('hidden', !hat.variants);
+        if (!hat.variants) { variantsEl.innerHTML = ''; return; }
+        const cur = JM.hatVariant(hat);
+        variantsEl.setAttribute('aria-label', hat.variants.label);
+        variantsEl.innerHTML = `<span class="label">${esc(hat.variants.label)}</span>` + hat.variants.options.map(o => {
+          const on = o.id === cur.id;
+          return `<button class="btn btn--sm${on ? ' is-selected' : ''}" type="button" data-variant="${esc(o.id)}" aria-pressed="${on}">` +
+            `<span class="swatch" style="background:${esc(o.swatch)}"></span>${esc(o.label)}</button>`;
+        }).join('');
+      }
+      variantsEl.addEventListener('click', e => {
+        const b = e.target.closest('[data-variant]');
+        if (!b || !infoHat) return;
+        JM.setHatVariant(infoHat.id, b.dataset.variant);   // saved: every John wearing it follows
+        renderInfoArt();
+        render();                                          // the closet card + the big mirror
+      });
+
       function openInfo(id) {
         const hat = HATS.find(h => h.id === id);
         if (!hat) return;
         const has = owned.has(hat.id);
-        document.getElementById('info-img').src = hat.src;
+        infoHat = hat;
+        renderInfoArt();
         document.getElementById('info-title').textContent = hat.label.toLowerCase();
         const chip = document.getElementById('info-chip');
         chip.textContent = has ? 'owned' : 'locked';      // the full rule is spelled out below
@@ -361,7 +420,7 @@
         render();
       });
 
-      window.addEventListener('storage', e => { if (e.key === KEYS.selectedHat) render(); });
+      window.addEventListener('storage', e => { if (e.key === KEYS.selectedHat || e.key === KEYS.hatVariants) render(); });
 
       say.textContent = JM.line(owned.size === 0 ? 'closet.no-hats-yet' : 'closet.hello');
       render();

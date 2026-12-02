@@ -271,7 +271,8 @@
     if (!ta || !bucket) return;
     const title = ta.value.trim().replace(/\s+/g, ' ');
     if (!title) { ta.focus(); return; }
-    bucket.cards.push(newCard(title));
+    // due tomorrow unless changed (calendar-added tasks get their own day instead)
+    bucket.cards.push(newCard(title, { due: localDate(JM.daysAgo(-1)) }));
     save();
     ta.value = '';
     render();                           // reopens the composer, focused, ready for the next one

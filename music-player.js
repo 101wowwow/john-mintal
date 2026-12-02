@@ -508,6 +508,11 @@ function ensurePlayer() {
 
   // Keep the window title ours (the sites set their own as tracks change).
   win.on('page-title-updated', (e) => e.preventDefault());
+  // While music plays, the sites ask "leave this page?" before unloading. In
+  // a browser that's a pop-up; here it silently cancels the navigation, so
+  // picking another playlist did nothing and the old one kept playing.
+  // Switching playlists is always on purpose: always let the page go.
+  wc.on('will-prevent-unload', (e) => e.preventDefault());
 
   // The window X only hides the player so music keeps going.
   win.on('close', (e) => {

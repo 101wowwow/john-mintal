@@ -22,6 +22,28 @@
   };
   const todaysCheckin = () => loadCheckins().filter(e => e.date === today).pop() || null;
 
+  // Draft: whatever is picked/typed but not saved yet, so leaving the page
+  // doesn't lose it. Today's only (yesterday's numbers say nothing about today).
+  function readDraft() {
+    const d = readJSON(KEYS.checkinDraft, null);
+    return d && typeof d === 'object' && d.date === today ? d : null;
+  }
+  function saveDraft() {
+    const data = new FormData($('checkin-form'));
+    const draft = { date: today, notes: String(data.get('notes') || '') };
+    METRICS.forEach(m => { const v = data.get(m.key); if (v) draft[m.key] = String(v); });
+    writeJSON(KEYS.checkinDraft, draft);
+  }
+  function clearDraft() {
+    try { localStorage.removeItem(KEYS.checkinDraft); } catch (_) { /* storage off */ }
+  }
+  /** Does the draft say anything the saved check-in (if any) doesn't? */
+  function draftDiffers(draft, saved) {
+    const val = (e, k) => (e && e[k] != null ? String(e[k]) : '');
+    return METRICS.some(m => val(draft, m.key) !== val(saved, m.key))
+      || val(draft, 'notes').trim() !== val(saved, 'notes').trim();
+  }
+
   // ── Little helpers ─────────────────────────────────────────────────────────
   function flash(el, text, kind) {
     el.textContent = text;
@@ -124,6 +146,7 @@
       flash($('checkin-notice'), JM.line('checkin.save-failed'), 'warn');
       return;
     }
+    clearDraft();      // it's saved for real now
     JM.unlockHats();   // check-ins count toward some hats
     flash($('checkin-notice'), JM.line(previous ? 'checkin.updated' : 'checkin.saved'));
     renderStatus();
@@ -192,7 +215,11 @@
     renderStatus();
     renderHistory();
     const t = todaysCheckin();
-    fillForm(t);
+    // unsaved picks from earlier today come back (over the saved check-in, if any)
+    let draft = readDraft();
+    if (draft && !draftDiffers(draft, t)) { clearDraft(); draft = null; }
+    fillForm(draft || t);
+    if (draft) flash($('checkin-notice'), "your picks from earlier are back! they're not saved yet, so hit save when you're ready.", 'sticky');
     renderSuggestion(t ? t.stress : null);
   }
 
@@ -205,7 +232,9 @@
     syncPicks($('checkin-form'));
     const fs = e.target.closest('fieldset');
     if (fs) fs.classList.remove('is-missing');
+    saveDraft();
   });
+  $('checkin-notes').addEventListener('input', saveDraft);   // notes too, as you type
   $('checkin-form').addEventListener('submit', saveCheckin);
   refreshAll();
 

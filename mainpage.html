@@ -106,6 +106,11 @@
 
       // John + his hat
       JM.watchHat(document.getElementById('john-hat'), 'wave');
+      // ...and he blinks, like desktop John (same size sprite, only the eyes differ)
+      const sprite = document.querySelector('#john .john-sprite');
+      const OPEN = 'img/john-wave.png', SHUT = 'img/john-wave-blink.png';
+      new Image().src = SHUT;                  // preloaded, so the swap is instant
+      JM.startBlinking(shut => sprite.setAttribute('src', shut ? SHUT : OPEN));
       document.getElementById('john').addEventListener('click', () => {
         if (ipc) ipc.send('buddy-say');   // desktop John says it, wherever he is
       });
