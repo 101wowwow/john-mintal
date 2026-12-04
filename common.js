@@ -70,6 +70,7 @@
     selectedHat:    'selectedHat',
     hatVariants:    'hatVariants',              // { hatId: variantId } for hats with looks to pick (ear muff band)
     playlists:      'musicPlaylists',
+    recapRange:     'musicRecapRange',          // music recap page: last range picked ('week' | 'month' | 'year' | 'all')
   };
 
   // ── Hats ───────────────────────────────────────────────────────────────────

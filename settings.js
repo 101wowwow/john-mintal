@@ -113,7 +113,7 @@
 
   // ── Desktop John (main.js owns these: showing him, his speech bubbles, throwing) ──
   const johnPanel = $('john-panel');
-  let johnPrefs = { visible: true, dialogue: true, bounce: true, float: true };
+  let johnPrefs = { visible: true, dialogue: true, bounce: true, float: true, hurt: true };
   function renderJohn() {
     johnPanel.querySelectorAll('.chip-row[data-pref]').forEach(row => {
       const key = row.dataset.pref;

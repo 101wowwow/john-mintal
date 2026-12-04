@@ -230,7 +230,7 @@ no playlists yet... paste one down there and i'll guard it with my life fr
 
 # {name} = the playlist's name
 [music.saved]
-saved "{name}"! certified banger. press play when ur ready
+saved "{name}"! this one's tuff. press play when ur ready
 
 [music.removed]
 bye bye "{name}" o7
@@ -257,4 +257,33 @@ connect youtube music, soundcloud or spotify in settings first, then i can grab 
 
 # pressed play with no playlists saved
 [music.nothing-to-play]
-add a playlist first and i'll spin it for you! the aux is all yours
+add a playlist first and i'll play it for you! get on the aux :D
+
+
+# ── MUSIC RECAP ─────────────────────────────────────────────────────────────
+# The music recap page (your top songs, artists and minutes).
+
+# John's bubble at the top. {minutes} = minutes listened in the picked range,
+# {artist} = the top artist, {song} = the top song
+[recap.hello]
+{minutes} minutes of music. and {artist} was like half of it lol
+you and {artist}? inseparable fr
+{song} on repeat. no thoughts, just vibes
+{artist} should be paying u rent at this point
+
+# nothing listened to in the picked range yet
+[recap.empty]
+nothing to recap yet... play some music and i'll keep count!
+
+# "when you listen": the part of the day with the most listening
+[recap.when.morning]
+early bird. ur music starts before most people's alarms
+
+[recap.when.afternoon]
+afternoon grind. u soundtrack the middle of the day
+
+[recap.when.evening]
+evening vibes. music is how u wind down
+
+[recap.when.night]
+night owl. most of ur listening happens after dark

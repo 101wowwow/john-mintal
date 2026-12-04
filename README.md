@@ -10,7 +10,7 @@ John Mintal is a little pixel-art desktop buddy for your mental health. He keeps
 - **Daily check-in:** a quick survey about mood, stress, sleep and confidence.
 - **Stats:** charts of your check-ins and screen time, plus a burnout read from John.
 - **Schedule:** a task board with labels and due dates, a calendar view (drag a task to another day to reschedule it), and a pop-out timer for each task.
-- **Music:** play your playlists from YouTube Music, SoundCloud or Spotify without leaving the app, with shuffle and repeat.
+- **Music:** play your playlists from YouTube Music, SoundCloud or Spotify without leaving the app, with shuffle and repeat, plus a music recap of your top songs, artists and minutes.
 - **Desktop John:** a little John hangs out on top of your other windows. Drag him anywhere, throw him and watch him bounce off the screen edges, poke him to hear how your day's going, or double-click him to open the app. He checks in on his own now and then, more often when you seem stressed. In **Settings → desktop john** you can hide him or turn off his dialogue, bouncing or floating.
 - **John's closet:** unlock hats for John by keeping up your daily streak and check-ins.
 
@@ -89,8 +89,8 @@ GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)) buil
 2. Rewrite `RELEASE_NOTES.md` with what's new. It goes at the top of the release page, above the download instructions.
 3. Commit both, then tag the commit and push the tag:
    ```
-   git tag v1.4.2
-   git push origin v1.4.2
+   git tag v1.5.1
+   git push origin v1.5.1
    ```
 4. In about 10 minutes the release appears under Releases with all three downloads attached.
 

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'" />
+  <title>Music Recap</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="frame.js"></script>
+  <style>
+    /* Pixelify Sans's "fi" ligature reads like a capital A (see stats.html) */
+    body, button, input, select, textarea { font-variant-ligatures: none; }
+
+    /* ── range picker ────────────────────────────────────────── */
+    .range { display: flex; gap: 6px; margin-bottom: 4px; }
+    .range .btn { flex: 1; min-width: 0; margin-bottom: 6px; }
+    .range-dates { display: block; margin: 0 2px 10px; }
+
+    /* ── hero: John + the big number ─────────────────────────── */
+    .hero { display: flex; gap: 12px; align-items: flex-start; }
+    .hero-john { position: relative; flex: 0 0 auto; width: 62px; margin-top: 14px; }
+    .hero-john > img:first-child { width: 100%; height: auto; }
+    .hero-main { flex: 1; min-width: 0; }
+    .big { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 2px; }
+    .big strong { font-size: 46px; line-height: 0.95; font-weight: 700; }
+    .big-sub { margin: 0; color: var(--ink-soft); font-weight: 500; font-size: 13px; }
+    .john-line { margin: 10px 0 0; padding: 6px 10px; border: 2px solid var(--line); border-radius: var(--radius-sm); background: var(--mint-pale); font-weight: 500; }
+    .john-line b { font-weight: 700; }
+
+    .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+    .tile { padding: 6px 4px; border: 2px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--paper-2); text-align: center; }
+    .tile b { display: block; font-size: 20px; line-height: 1.1; }
+    .tile .label { font-size: 9px; }
+
+    /* ── top songs / artists ─────────────────────────────────── */
+    .top { list-style: none; margin: 0; padding: 0; }
+    .top li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+    .top li + li { border-top: 2px dashed var(--line-soft); }
+    .rank { flex: 0 0 18px; font-family: var(--font-label); font-size: 13px; text-align: right; color: var(--ink-soft); }
+    .top li:first-child .rank { color: var(--pink-dark); }
+    .thumb {
+      flex: 0 0 auto; width: 40px; height: 40px;
+      border: 2px solid var(--line); border-radius: 3px; overflow: hidden;
+      background: var(--mint-pale); display: grid; place-items: center; color: var(--mint-dark);
+    }
+    .thumb--round { border-radius: 50%; }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb .ico { width: 18px; height: 18px; }
+    .top-name { flex: 1; min-width: 0; }
+    .top-name b, .top-name span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-name b { font-size: 15px; }
+    .top-name span { color: var(--ink-soft); font-size: 13px; font-weight: 500; }
+    .top-num { flex: 0 0 auto; text-align: right; }
+    .top-num b { display: block; font-size: 14px; }
+    .top-num .label { font-size: 9px; }
+
+    /* ── when you listen: 24 hourly bars ─────────────────────── */
+    .hours { display: flex; align-items: flex-end; gap: 2px; height: 90px; padding: 0 2px; border-bottom: 3px solid var(--line); }
+    .hours i { flex: 1; min-height: 2px; background: var(--chart-2); border: 2px solid var(--line); border-bottom: 0; }
+    .hours i.is-empty { background: transparent; border-color: var(--line-soft); }
+    .hours i.is-peak { background: var(--pink); }
+    .hour-axis { display: flex; justify-content: space-between; margin-top: 4px; }
+    .when-line { margin: 10px 0 0; font-weight: 500; }
+
+    /* ── where you listen: one stacked bar ───────────────────── */
+    .src-bar { display: flex; height: 22px; border: 3px solid var(--line); border-radius: 2px; overflow: hidden; background: var(--paper-2); }
+    .src-bar span + span { border-left: 2px solid var(--line); }
+    .src--youtube    { background: #ffc4c4; }
+    .src--soundcloud { background: var(--peach); }
+    .src--spotify    { background: var(--mint); }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 13px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); }
+
+    .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+
+    /* ── forget my history ───────────────────────────────────── */
+    .forget { margin: 2px 2px 0; font-size: 13px; color: var(--ink-soft); }
+    .forget summary { cursor: pointer; font-weight: 700; width: max-content; }
+    .forget p { margin: 6px 0 8px; }
+    .forget .btn { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <svg class="sprite-defs" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+    <symbol id="i-note" viewBox="0 0 11 11"><path d="M3 0h8v2H3zM3 2h1v6H3zM10 2h1v5h-1zM1 7h2v1H1zM0 8h4v2H0zM1 10h2v1H1zM8 6h2v1H8zM7 7h4v2H7zM8 9h2v1H8z" /></symbol>
+    <symbol id="i-person" viewBox="0 0 9 9"><path d="M3 0h3v1H3zM2 1h1v3H2zM6 1h1v3H6zM3 4h3v1H3zM1 6h7v1H1zM0 7h1v2H0zM8 7h1v2H8z" /></symbol>
+  </svg>
+
+  <main class="page">
+    <header class="topbar">
+      <a class="btn btn--icon back-btn" href="music.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
+      <h1>music recap</h1>
+    </header>
+
+    <div class="range" id="range" role="group" aria-label="Recap range">
+      <button class="btn btn--sm" type="button" data-range="week">week</button>
+      <button class="btn btn--sm" type="button" data-range="month">month</button>
+      <button class="btn btn--sm" type="button" data-range="year">year</button>
+      <button class="btn btn--sm" type="button" data-range="all">all time</button>
+    </div>
+    <span class="label range-dates" id="range-dates"></span>
+
+    <section class="panel" aria-live="polite">
+      <div class="hero">
+        <div class="hero-john" aria-hidden="true">
+          <img src="img/john-bust.png" class="px" alt="" draggable="false" />
+          <img alt="" class="hidden" id="hero-hat" draggable="false" />
+        </div>
+        <div class="hero-main">
+          <span class="label">minutes listened</span>
+          <div class="big"><strong id="minutes">0</strong></div>
+          <p class="big-sub" id="minutes-sub"></p>
+        </div>
+      </div>
+      <p class="john-line" id="john-line"></p><!-- john-dialogue.txt [recap.*] -->
+      <div class="tiles" id="tiles">
+        <div class="tile"><b id="t-plays">0</b><span class="label">plays</span></div>
+        <div class="tile"><b id="t-songs">0</b><span class="label">songs</span></div>
+        <div class="tile"><b id="t-artists">0</b><span class="label">artists</span></div>
+        <div class="tile"><b id="t-days">0</b><span class="label">days</span></div>
+      </div>
+    </section>
+
+    <div id="details">
+      <section class="panel" aria-labelledby="songs-h">
+        <div class="panel-head"><h2 id="songs-h">top songs</h2></div>
+        <ol class="top" id="top-songs"></ol>
+      </section>
+
+      <section class="panel" aria-labelledby="artists-h">
+        <div class="panel-head"><h2 id="artists-h">top artists</h2></div>
+        <ol class="top" id="top-artists"></ol>
+      </section>
+
+      <section class="panel" aria-labelledby="when-h">
+        <div class="panel-head"><h2 id="when-h">when you listen</h2><span class="label" id="peak"></span></div>
+        <div class="hours" id="hours" role="img"></div>
+        <div class="hour-axis label"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
+        <p class="when-line" id="when-line"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="where-h">
+        <div class="panel-head"><h2 id="where-h">where you listen</h2><span class="label" id="top-day"></span></div>
+        <div class="src-bar" id="src-bar"></div>
+        <div class="legend" id="src-legend"></div>
+      </section>
+    </div>
+
+    <details class="forget">
+      <summary>forget my listening history</summary>
+      <p>your recap is saved only on this computer. this wipes it all and starts the count over.</p>
+      <button class="btn btn--danger btn--sm" id="btn-forget" type="button">forget everything</button>
+    </details>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="music-recap.js"></script>
+</body>
+</html>

@@ -94,6 +94,7 @@ let dialogueOn = true;                // John's speech bubbles (settings)
 let buddyOn = true;                   // desktop John shown at all (settings)
 let bounceOn = true;                  // throwing him sends him flying (settings)
 let floatOn = true;                   // his gentle idle bob (settings)
+let hurtOn = true;                    // red flash + sparks when he bonks an edge hard (settings)
 let buddyPos = null;                  // where desktop John was left ({x, y}, screen px)
 let buddyTop = 40;                    // layout px from his window's top to the top of his head/hat
 let buddyDrag = null;                 // { dx, dy, timer, moved, samples } while he's being dragged
@@ -141,12 +142,13 @@ function loadWindowPrefs() {
   buddyOn = !(data && data.buddyShown === false);
   bounceOn = !(data && data.bounce === false);
   floatOn = !(data && data.float === false);
+  hurtOn = !(data && data.hurt === false);
   const b = data && data.buddy;
   buddyPos = b && Number.isFinite(b.x) && Number.isFinite(b.y) ? { x: Math.round(b.x), y: Math.round(b.y) } : null;
 }
 function saveWindowPrefs() {
   const body = JSON.stringify({
-    size: windowSize, frame: frameOn, dialogue: dialogueOn, buddyShown: buddyOn, bounce: bounceOn, float: floatOn,
+    size: windowSize, frame: frameOn, dialogue: dialogueOn, buddyShown: buddyOn, bounce: bounceOn, float: floatOn, hurt: hurtOn,
     buddy: buddyPos,
   });
   fs.promises.writeFile(windowPrefsPath(), body, 'utf8').catch((err) => {
@@ -550,9 +552,15 @@ function stepBuddyFling() {
   f.x = x;
   f.y = y;
   win.setBounds({ x: Math.round(x), y: Math.round(y), width, height });
-  // how hard he hit: his speed into whichever edge he bounced off
-  const impact = Math.max(f.vx !== vx0 ? Math.abs(vx0) : 0, f.vy !== vy0 ? Math.abs(vy0) : 0);
-  if (impact >= FLING.ouchSpeed) win.webContents.send('buddy-ouch');
+  // how hard he hit: his speed into whichever edge he bounced off. The page
+  // gets the side too (his damage sparks fly off that side).
+  const hitX = f.vx !== vx0 ? Math.abs(vx0) : 0;
+  const hitY = f.vy !== vy0 ? Math.abs(vy0) : 0;
+  const impact = Math.max(hitX, hitY);
+  if (impact >= FLING.ouchSpeed) {
+    const side = hitX >= hitY ? (vx0 < 0 ? 'left' : 'right') : (vy0 < 0 ? 'top' : 'bottom');
+    win.webContents.send('buddy-ouch', { side, speed: Math.round(impact) });
+  }
 
   if (Math.hypot(f.vx, f.vy) < FLING.stopSpeed) {
     stopBuddyFling(true);
@@ -629,7 +637,7 @@ function placeBubble(win, layoutHeight) {
 
 // ── Desktop John settings (settings.html "desktop john") ──
 function buddyPrefs() {
-  return { visible: buddyOn, dialogue: dialogueOn, bounce: bounceOn, float: floatOn };
+  return { visible: buddyOn, dialogue: dialogueOn, bounce: bounceOn, float: floatOn, hurt: hurtOn };
 }
 function setBuddyPref(key, on) {
   on = on === true;
@@ -652,6 +660,9 @@ function setBuddyPref(key, on) {
   } else if (key === 'float') {
     floatOn = on;
     if (buddyWindow && !buddyWindow.isDestroyed()) buddyWindow.webContents.send('buddy-float', on);
+  } else if (key === 'hurt') {
+    hurtOn = on;
+    if (buddyWindow && !buddyWindow.isDestroyed()) buddyWindow.webContents.send('buddy-hurt', on);
   } else {
     return buddyPrefs();
   }

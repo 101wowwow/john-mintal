@@ -106,13 +106,41 @@
 
       // John + his hat
       JM.watchHat(document.getElementById('john-hat'), 'wave');
-      // ...and he blinks, like desktop John (same size sprite, only the eyes differ)
-      const sprite = document.querySelector('#john .john-sprite');
-      const OPEN = 'img/john-wave.png', SHUT = 'img/john-wave-blink.png';
-      new Image().src = SHUT;                  // preloaded, so the swap is instant
-      JM.startBlinking(shut => sprite.setAttribute('src', shut ? SHUT : OPEN));
-      document.getElementById('john').addEventListener('click', () => {
-        if (ipc) ipc.send('buddy-say');   // desktop John says it, wherever he is
+      // ...and his face: he blinks like desktop John, and winces (> <) when
+      // poked. Same size sprites, only the eyes differ; wincing wins.
+      const john = document.getElementById('john');
+      const sprite = john.querySelector('.john-sprite');
+      const OPEN = 'img/john-wave.png', SHUT = 'img/john-wave-blink.png', OUCH = 'img/john-wave-hit.png';
+      [SHUT, OUCH].forEach(src => { new Image().src = src; });   // preloaded, so swaps are instant
+      let shut = false, ouch = false;
+      const showFace = () => {
+        const want = ouch ? OUCH : shut ? SHUT : OPEN;
+        if (sprite.getAttribute('src') !== want) sprite.setAttribute('src', want);
+      };
+      JM.startBlinking(s => { shut = s; showFace(); });
+
+      // Poke: he winces and gives a little shake, then settles. (translate is
+      // separate from the bob's transform, so the bob keeps going underneath.)
+      const OUCH_MS = 450;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)');
+      let ouchTimer = null, flinch = null;
+      john.addEventListener('click', e => {
+        if (ipc) ipc.send('buddy-say');        // desktop John says it, wherever he is
+        clearTimeout(ouchTimer);
+        ouch = true;
+        showFace();
+        ouchTimer = setTimeout(() => { ouch = false; showFace(); }, OUCH_MS);
+        if (calm.matches) return;              // the OS asks for less motion: just the face
+        if (flinch) flinch.cancel();
+        // a small side-to-side shake that dies down: 3px, then 2, then 1
+        flinch = john.animate([
+          { translate: '0 0' },
+          { translate: '-3px 0' },
+          { translate: '3px 0' },
+          { translate: '-2px 0' },
+          { translate: '1px 0' },
+          { translate: '0 0' },
+        ], { duration: 280, easing: 'linear' });
       });
 
       // Now-playing strip (only while the music player is active)

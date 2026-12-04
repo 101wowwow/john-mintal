@@ -42,6 +42,25 @@
     .john { margin-top: var(--hat-room, 0px); }   /* headroom for the hat actually worn */
     /* thrown: he leans into the flight (buddy.html sets --tilt), and rights himself on landing */
     .tilt { rotate: var(--tilt, 0deg); transition: rotate 0.25s ease-out; }
+
+    /* Took a hit (a hard bonk on a screen edge): one soft red flash, hat and
+       all, that fades back, like a game character taking damage. #hurt-red
+       turns his light green a muted rose and his dark green a dusty brick red
+       (so his face still reads); buddy.html fades it out. The rim fades with it. */
+    body.hurt #body { filter: url(#hurt-red); }
+    .john { transition: filter 0.32s ease-out; }
+    body.hurt-rim .john {
+      filter:
+        drop-shadow(2px 0 0 #9b4a4a)
+        drop-shadow(-2px 0 0 #9b4a4a)
+        drop-shadow(0 2px 0 #9b4a4a)
+        drop-shadow(0 -2px 0 #9b4a4a)
+        drop-shadow(3px 3px 0 rgba(29, 58, 40, 0.3));
+      transition: none;
+    }
+    /* his damage sparks: over the whole window, never in the way of the mouse
+       (only John's own sprite and hat catch clicks: onJohn below) */
+    #sparks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
   </style>
 </head>
 <body>
@@ -51,6 +70,12 @@
       <img alt="" class="hidden" id="hat" draggable="false" />
     </div>
   </div>
+  <canvas id="sparks" aria-hidden="true"></canvas>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="hurt-red" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0" />
+    </filter>
+  </svg>
 
   <script src="common.js"></script>
   <script>
@@ -65,6 +90,7 @@
       // ── Hat: reserve exactly the room it pokes out above his head, and tell
       // main.js where the top of him is (his speech bubble goes right above).
       const BOB = 6;   // theme.css bob animation lifts him this much
+      let hurtOn = true;   // red flash + sparks on a hard bonk (settings: "damage effect")
       function fitHatRoom() {
         const room = hatEl.classList.contains('hidden') ? 0 : Math.max(0, Math.ceil(-hatEl.offsetTop));
         const lift = document.body.classList.contains('still') ? 0 : BOB;
@@ -77,8 +103,12 @@
         fitHatRoom();
       }
       if (ipc) {
-        ipc.invoke('buddy-get-prefs').then(p => setFloat(!(p && p.float === false))).catch(() => {});
+        ipc.invoke('buddy-get-prefs').then(p => {
+          setFloat(!(p && p.float === false));
+          hurtOn = !(p && p.hurt === false);
+        }).catch(() => {});
         ipc.on('buddy-float', (_e, on) => setFloat(on !== false));
+        ipc.on('buddy-hurt', (_e, on) => { hurtOn = on !== false; });
       }
       JM.watchHat(hatEl, 'bust');
       hatEl.addEventListener('load', fitHatRoom);
@@ -175,15 +205,110 @@
         if (sprite.getAttribute('src') !== want) sprite.setAttribute('src', want);
       }
 
-      // Bonk: he hit a screen edge hard (main.js), so > < for a moment.
+      // Bonk: he hit a screen edge hard (main.js), so > < for a moment, a red
+      // "took damage" flash, and a few sparks off the side that hit.
       const OUCH_MS = 700;
       let ouchTimer = null;
-      if (ipc) ipc.on('buddy-ouch', () => {
+      if (ipc) ipc.on('buddy-ouch', (_e, hit) => {
         clearTimeout(ouchTimer);                 // another bonk: keep wincing a bit longer
         ouch = true;
         showFace();
         ouchTimer = setTimeout(() => { ouch = false; showFace(); }, OUCH_MS);
+        if (!hurtOn) return;                     // damage effect off in settings: just the wince
+        flashHurt();
+        if (hit && hit.side) sparkBurst(hit.side, hit.speed || 0);
       });
+
+      // ── The red "took damage" flash: full for a moment, then it fades back
+      // to his own colors (by easing the #hurt-red color matrix toward
+      // "no change"). Muted red: light green -> #f29e9e, dark green -> #c76666.
+      const HURT_HOLD_MS = 160, HURT_FADE_MS = 320;
+      const NO_CHANGE = [1, 0, 0, 0, 0,  0, 1, 0, 0, 0,  0, 0, 1, 0, 0,  0, 0, 0, 1, 0];
+      const HURT_RED  = [0.234, 0.468, 0.078, 0, 0.221,
+                         0.303, 0.605, 0.101, 0, -0.323,
+                         0.303, 0.605, 0.101, 0, -0.323,
+                         0, 0, 0, 1, 0];
+      const hurtMatrix = document.querySelector('#hurt-red feColorMatrix');
+      let hurtAnim = 0;
+      function setRedness(s) {
+        hurtMatrix.setAttribute('values', NO_CHANGE.map((v, i) => (v + (HURT_RED[i] - v) * s).toFixed(3)).join(' '));
+      }
+      function flashHurt() {
+        cancelAnimationFrame(hurtAnim);          // another bonk: start over at full red
+        const t0 = performance.now();
+        setRedness(1);
+        document.body.classList.add('hurt', 'hurt-rim');
+        const step = now => {
+          const t = now - t0;
+          if (t >= HURT_HOLD_MS) document.body.classList.remove('hurt-rim');   // rim fades out by CSS
+          const s = t < HURT_HOLD_MS ? 1 : Math.max(0, 1 - (t - HURT_HOLD_MS) / HURT_FADE_MS);
+          setRedness(s * s);                     // eases out
+          if (s > 0) { hurtAnim = requestAnimationFrame(step); return; }
+          hurtAnim = 0;
+          document.body.classList.remove('hurt');
+        };
+        hurtAnim = requestAnimationFrame(step);
+      }
+
+      // ── Damage sparks: little pixel bits thrown off the side that hit the
+      // wall. Drawn on their own see-through canvas; the loop only runs while
+      // some are alive, so between bonks it costs nothing.
+      const sparksEl = document.getElementById('sparks');
+      const sctx = sparksEl.getContext('2d');
+      const SPARK_COLORS = ['#000000', '#141414', '#262626'];   // black bits (a couple of shades so they don't look flat)
+      const SPARK_EDGE = '#5a5a5a';              // grey rim, so they still show on a dark wallpaper
+      const GRAVITY = 320;                       // px/s²
+      let sparks = [], sparkLoop = 0, lastT = 0;
+      function sparkBurst(side, speed) {
+        const r = sprite.getBoundingClientRect();
+        const n = Math.min(8, 4 + Math.floor(speed / 700));    // harder hit, a few more (never many)
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        for (let i = 0; i < n; i++) {
+          // start in the gap between him and the wall, and spray along the wall
+          // (mostly up/down or sideways), not across his face
+          let x, y, vx, vy;
+          const out = side === 'left' || side === 'top' ? -1 : 1;     // toward the wall
+          if (side === 'left' || side === 'right') {
+            x = (side === 'left' ? r.left : r.right) + out * rnd(2, 8);
+            y = rnd(r.top + r.height * 0.1, r.top + r.height * 0.5);
+            vx = -out * rnd(10, 60);
+            vy = rnd(-170, 40);
+          } else {
+            const dir = Math.random() < 0.5 ? -1 : 1;              // fan out to both sides
+            x = r.left + r.width / 2 + dir * rnd(4, r.width * 0.45);
+            y = side === 'top' ? Math.max(3, r.top - rnd(0, 6)) : innerHeight - rnd(3, 8);
+            vx = dir * rnd(50, 140);
+            vy = side === 'top' ? rnd(-10, 60) : rnd(-150, -60);
+          }
+          sparks.push({ x, y, vx, vy, age: 0, life: rnd(0.35, 0.55), size: Math.random() < 0.3 ? 4 : 3,
+                        color: SPARK_COLORS[i % SPARK_COLORS.length] });
+        }
+        if (!sparkLoop) { lastT = performance.now(); sparkLoop = requestAnimationFrame(drawSparks); }
+      }
+      function drawSparks(t) {
+        const dt = Math.min(0.05, (t - lastT) / 1000);
+        lastT = t;
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+        if (sparksEl.width !== w || sparksEl.height !== h) { sparksEl.width = w; sparksEl.height = h; }
+        sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sctx.clearRect(0, 0, innerWidth, innerHeight);
+        sparks = sparks.filter(s => (s.age += dt) < s.life);
+        for (const s of sparks) {
+          s.vy += GRAVITY * dt;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          sctx.globalAlpha = Math.min(1, 2 * (1 - s.age / s.life));   // fade out over the second half
+          const x = Math.round(s.x), y = Math.round(s.y), k = s.size;
+          sctx.fillStyle = SPARK_EDGE;
+          sctx.fillRect(x - 1, y - 1, k + 2, k + 2);
+          sctx.fillStyle = s.color;
+          sctx.fillRect(x, y, k, k);
+        }
+        sctx.globalAlpha = 1;
+        sparkLoop = sparks.length ? requestAnimationFrame(drawSparks) : 0;
+        if (!sparkLoop) sctx.clearRect(0, 0, innerWidth, innerHeight);
+      }
 
       // Blink (timing shared with the home page John: common.js startBlinking)
       JM.startBlinking(shut => { blinking = shut; showFace(); });

@@ -32,6 +32,7 @@
 const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
 const path = require('path');
 const spotify = require('./spotify');
+const history = require('./music-history');   // listening log for the music recap
 
 // One browser profile for YouTube Music + SoundCloud. (The name predates
 // SoundCloud; it's kept so existing YouTube sign-ins survive.)
@@ -781,6 +782,8 @@ async function poll() {
     // Playback recovering clears an old error, but not one the user just caused.
     if (patch.playing && state.error && Date.now() >= errorHoldUntil) patch.error = null;
     update(patch);
+    // the recap's listening log (an ad break isn't listening)
+    history.sample({ ...state, playing: patch.playing && !r.ad }, 3 * POLL_MS / 1000);
   } finally {
     pollInFlight = false;
   }
@@ -866,7 +869,10 @@ async function spotifyPoll() {
     // follow the Spotify app if the user switches playlists there
     if (np.contextUri) { const r = resolveMusicUrl(np.contextUri); if (r.url) patch.url = r.url; }
     if (state.error && Date.now() >= errorHoldUntil) patch.error = null;
-    if (state.source === 'spotify') update(patch);
+    if (state.source === 'spotify') {
+      update(patch);
+      history.sample(state, 2 * SPOTIFY_POLL_MS / 1000);   // the recap's listening log
+    }
   } catch (e) {
     if (e.code === 'NOT_CONNECTED' && state.source === 'spotify') {
       // signed out (or Spotify revoked the login): stop polling and say so
@@ -1208,6 +1214,10 @@ function init() {
   initialized = true;
   ipcMain.handle('music-command', (_e, payload) => command(payload));
   ipcMain.handle('music-get-state', () => getState());
+  // music recap (music-recap.html): totals for a range, and "forget my history"
+  history.init(app.getPath('userData'));
+  ipcMain.handle('music-stats', (_e, range) => history.stats(String(range || '')));
+  ipcMain.handle('music-stats-clear', () => { history.clear(); return true; });
   app.on('before-quit', () => { quitting = true; });
   state.accounts.spotify = spotify.status();
   checkAccounts();
@@ -1215,6 +1225,7 @@ function init() {
 
 function dispose() {
   quitting = true;
+  history.flush();                 // the last few minutes of listening
   clearTimeout(accountTimer);
   clearTimeout(spotifyVolTimer);
   stopSpotifyPolling();

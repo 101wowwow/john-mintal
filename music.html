@@ -123,8 +123,15 @@
     .svc--soundcloud { background: var(--peach); }
     .svc--spotify    { background: var(--mint); }
 
-    .tip { margin: 2px 2px 0; color: var(--ink-soft); font-size: 13px; }
-    .tip b { color: var(--ink); }
+    /* music recap button + "how do i add music?" dropdown under the playlists */
+    .recap-btn { margin-bottom: 12px; }
+    .help { margin: 0 2px; color: var(--ink-soft); font-size: 13px; }
+    .help summary { cursor: pointer; font-weight: 700; width: max-content; max-width: 100%; color: var(--ink); }
+    .help summary::marker { color: var(--pink-dark); }
+    .help ul { margin: 6px 0 0; padding-left: 18px; }
+    .help li + li { margin-top: 4px; }
+    .help b { color: var(--ink); }
+    .help a { color: var(--pink-dark); }
   </style>
 </head>
 <body>
@@ -231,7 +238,18 @@
       </form>
     </section>
 
-    <p class="tip">psst: sign into <b>youtube music</b>, <b>soundcloud</b> or <b>spotify</b> in <a href="settings.html">settings</a>, then hit <b>import from accounts</b> to bring in all your playlists. or paste any playlist link (<b>share &gt; copy link</b>). spotify plays in your spotify app; john is the remote.</p>
+    <a class="btn btn--peach btn--block recap-btn" href="music-recap.html" title="Your top songs, artists and minutes">
+      <svg class="ico"><use href="#i-note" /></svg><span>music recap</span>
+    </a>
+
+    <details class="help">
+      <summary>how do i add music?</summary>
+      <ul>
+        <li>sign into <b>youtube music</b>, <b>soundcloud</b> or <b>spotify</b> in <a href="settings.html">settings</a>, then hit <b>import from accounts</b>.</li>
+        <li>or paste any playlist link (<b>share &gt; copy link</b>) above.</li>
+        <li>spotify plays in your spotify app; john is the remote.</li>
+      </ul>
+    </details>
   </main>
 
   <script src="common.js"></script>
