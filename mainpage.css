@@ -154,6 +154,21 @@ body.home .now-playing { -webkit-app-region: no-drag; }
   height: auto;
 }
 
+/* Poked: one soft red flash, hat and all, like desktop John taking a hit
+   (common.js hurtFlasher eases the #hurt-red filter back out, and drops the
+   red rim after a moment; the rim fades back to green here). */
+.john { transition: filter 0.32s ease-out; }
+body.hurt .john > img { filter: url(#hurt-red); }
+body.hurt-rim .john {
+  filter:
+    drop-shadow(2px 0 0 #9b4a4a)
+    drop-shadow(-2px 0 0 #9b4a4a)
+    drop-shadow(0 2px 0 #9b4a4a)
+    drop-shadow(0 -2px 0 #9b4a4a)
+    drop-shadow(4px 4px 0 rgba(29, 58, 40, 0.22));
+  transition: none;
+}
+
 /* ── Bottom bar: equal two-layer buttons (add a column for a new one) ──── */
 .nav-bar {
   position: absolute;

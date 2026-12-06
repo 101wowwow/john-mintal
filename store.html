@@ -187,6 +187,93 @@
     .info-desc { margin: 0 0 10px; font-size: 14px; }
     .info-req { margin: 0; padding-top: 10px; border-top: 2px dashed var(--line-soft); font-size: 13px; color: var(--ink-soft); }
     .info-progress { margin: 4px 0 0; font-size: 12px; color: var(--ink-faint); }
+    /* ── Section heads: hats / window borders ─────────────────────────── */
+    .closet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 2px 8px; scroll-margin-top: 84px; }
+    .closet-head + .closet-sub { margin: -4px 2px 10px; font-size: 13px; color: var(--ink-soft); }
+    .closet + .closet-head { margin-top: 18px; }
+    .closet-sub .num, .closet-head .num { font-family: var(--font-label); font-size: 0.85em; }
+
+    /* ── Window border cards: a tiny window in each look ─────────────── */
+    .mini-win {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 64px;
+      height: 54px;
+      border: 5px solid;
+    }
+    .mini-bar { flex: 0 0 9px; display: flex; justify-content: flex-end; align-items: center; padding: 0 2px; }
+    .mini-bar::after { content: ''; width: 6px; height: 5px; }
+    .mini-page { flex: 1; background: var(--bg); }
+    .mini-win--wood   { border-color: #a56d39; outline: 2px solid #3a2112; }
+    .mini-win--wood .mini-bar { background: #a56d39; }
+    .mini-win--wood .mini-bar::after { background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
+    .mini-win--wood .mini-page { box-shadow: inset 0 0 0 1px #5c3417; }
+    .mini-win--dialup {
+      border-color: #c0c0c0;
+      box-shadow: inset 1px 1px 0 #fff, 1px 1px 0 #000, -1px -1px 0 #dfdfdf;
+    }
+    .mini-win--dialup .mini-bar { background: linear-gradient(90deg, #000080, #1084d0); margin-bottom: 1px; }
+    .mini-win--dialup .mini-bar::after { background: #c0c0c0; box-shadow: inset -1px -1px 0 #000; }
+    .mini-win--dialup .mini-page { box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #fff; }
+    .mini-win--y2k { border-color: #0a5ae6; border-top-width: 0; outline: 1px solid #00138c; }
+    .mini-win--y2k .mini-bar { flex-basis: 13px; background: linear-gradient(180deg, #3d95ff, #0058ee 45%, #0046d6); }
+    .mini-win--y2k .mini-bar::after { width: 7px; height: 7px; border: 1px solid #fff; border-radius: 2px; background: #2b6cf0; }
+    .mini-win--y2k .mini-page { box-shadow: inset 0 0 0 1px #0036b0; }
+    .item.is-locked .mini-win { filter: grayscale(1) opacity(0.45); }
+
+    /* ── Border info sheet: same sheet as the hats, a preview window in
+       place of the try-on mirror (in full color even while locked, so you
+       can see what you're throwing John for) ─────────────────────────── */
+    #info-mini { display: none; zoom: 0.72; }
+    .info-sheet.is-border #info-img,
+    .info-sheet.is-border .info-try,
+    .info-sheet.is-border .info-variants { display: none; }
+    .info-sheet.is-border #info-mini { display: flex; }
+    .info-preview { display: none; margin: 0 0 12px; }
+    .info-sheet.is-border .info-preview { display: block; }
+    .info-preview > .label { display: block; margin: 0 0 4px 2px; }
+    /* The tiny window: 6px frame, a title strip, John's page inside. Colors
+       match theme.css's real borders; ::before draws the outer edge over
+       the frame (an inset shadow on the box itself would land inside it). */
+    .pv-win {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      height: 150px;
+      border: 6px solid #a56d39;
+    }
+    .pv-win::before { content: ''; position: absolute; inset: -6px; z-index: 1; pointer-events: none; }
+    .pv-bar { flex: 0 0 18px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 3px; color: #fff; }
+    .pv-title { display: none; flex: 1; min-width: 0; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; font-weight: 700; }
+    .pv-title img { width: 12px; height: 12px; }
+    .pv-min { position: relative; flex: 0 0 auto; width: 15px; height: 12px; }
+    .pv-min::after { content: ''; position: absolute; left: 4px; bottom: 3px; width: 5px; height: 2px; background: var(--line); }
+    .pv-page { position: relative; flex: 1; overflow: hidden; background: var(--bg) url('Background.png') center / cover no-repeat; }
+    .pv-john { position: absolute; left: 50%; bottom: -46px; width: 76px; margin-left: -38px; }
+    .pv-john > img:first-child { width: 100%; height: auto; }
+
+    .pv-win[data-border="wood"] { outline: 2px solid #3a2112; }
+    .pv-win[data-border="wood"] .pv-bar { background: #a56d39; margin-top: -2px; }
+    .pv-win[data-border="wood"] .pv-min { background: var(--paper); border: 2px solid var(--line); border-radius: 2px; }
+    .pv-win[data-border="wood"] .pv-page { box-shadow: inset 0 0 0 2px #5c3417; }
+
+    .pv-win[data-border="dialup"] { border-color: #c0c0c0; }
+    .pv-win[data-border="dialup"]::before { box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #000, inset 2px 2px 0 #fff, inset -2px -2px 0 #808080; }
+    .pv-win[data-border="dialup"] .pv-bar { margin-bottom: 2px; background: linear-gradient(90deg, #000080, #1084d0); }
+    .pv-win[data-border="dialup"] .pv-title { display: flex; font: 700 11px Tahoma, Verdana, 'Segoe UI', sans-serif; }
+    .pv-win[data-border="dialup"] .pv-min { background: #c0c0c0; box-shadow: inset -1px -1px 0 #000, inset 1px 1px 0 #fff, inset -2px -2px 0 #808080; }
+    .pv-win[data-border="dialup"] .pv-min::after { background: #000; }
+    .pv-win[data-border="dialup"] .pv-page { box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #fff, inset 2px 2px 0 #404040; }
+
+    .pv-win[data-border="y2k"] { border-color: #0a5ae6; border-top-width: 0; }
+    .pv-win[data-border="y2k"]::before { inset: 0 -6px -6px; box-shadow: inset 0 0 0 1px #00138c; }
+    .pv-win[data-border="y2k"] .pv-bar { flex-basis: 22px; padding: 0 4px 0 6px; background: linear-gradient(180deg, #3d95ff 0%, #0a6af3 12%, #0058ee 45%, #0055ea 85%, #0046d6 100%); box-shadow: inset 0 1px 0 #7fb6ff; }
+    .pv-win[data-border="y2k"] .pv-title { display: flex; font: 700 12px 'Trebuchet MS', Tahoma, 'Segoe UI', sans-serif; text-shadow: 1px 1px 0 #0a1883; }
+    .pv-win[data-border="y2k"] .pv-min { width: 15px; height: 15px; border: 1px solid #fff; border-radius: 3px; background: linear-gradient(180deg, #6aa6ff, #2b6cf0 45%, #1d55d4); }
+    .pv-win[data-border="y2k"] .pv-min::after { left: 3px; bottom: 3px; width: 6px; background: #fff; }
+    .pv-win[data-border="y2k"] .pv-page { box-shadow: inset 0 0 0 1px #0036b0; }
+
     .info-sheet { font-variant-ligatures: none; }   /* Pixelify's "fi" ligature reads like an A */
     .info-sheet .num { font-family: var(--font-label); font-size: 0.85em; }
   </style>
@@ -194,7 +281,7 @@
 <body>
   <div class="page">
     <header class="topbar">
-      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
+      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.svg" alt="Back"></a>
       <h1>john's closet</h1>
     </header>
 
@@ -223,13 +310,21 @@
         <rect class="paper" x="1" y="2" width="4" height="2" />
       </svg></p>
 
+    <div class="closet-head"><h2>hats</h2></div>
     <section class="closet" id="closet" aria-label="Hats"></section>
+
+    <!-- Window borders (unlocked by throwing desktop John; main.js counts) -->
+    <div class="closet-head" id="window-borders"><h2>window borders</h2><span class="label" id="throw-count"></span></div>
+    <p class="closet-sub" id="border-hint"></p>
+    <section class="closet" id="borders" aria-label="Window borders"></section>
   </div>
 
-  <!-- Hat info (text: john-dialogue.txt [closet.info.*] and [closet.unlock]) -->
+  <!-- Hat info (text: john-dialogue.txt [closet.info.*] and [closet.unlock]),
+       and border info (.is-border: [closet.border.*], a preview window
+       instead of the try-on mirror) -->
   <dialog class="info-sheet" id="info" aria-labelledby="info-title">
     <div class="info-head">
-      <div class="item-art"><img id="info-img" class="px" alt="" /></div>
+      <div class="item-art"><img id="info-img" class="px" alt="" /><div class="mini-win" id="info-mini" aria-hidden="true"><i class="mini-bar"></i><i class="mini-page"></i></div></div>
       <div class="info-name">
         <h2 id="info-title"></h2>
         <span class="chip" id="info-chip"></span>
@@ -242,6 +337,19 @@
       <div class="info-try-john bob">
         <img src="img/john-bust.png" alt="" class="px" />
         <img alt="" class="hidden" id="info-try-hat" />
+      </div>
+    </div>
+    <!-- border preview: John's window in this border (locked ones too) -->
+    <div class="info-preview" aria-hidden="true">
+      <span class="label">preview</span>
+      <div class="pv-win" id="pv-win" data-border="wood">
+        <div class="pv-bar"><span class="pv-title"><img src="img/icon.png" alt="" />John Mintal</span><i class="pv-min"></i></div>
+        <div class="pv-page">
+          <div class="pv-john bob">
+            <img src="img/john-bust.png" alt="" class="px" />
+            <img alt="" class="hidden" id="pv-hat" />
+          </div>
+        </div>
       </div>
     </div>
     <p class="info-desc" id="info-desc"></p>
@@ -384,6 +492,7 @@
         if (!hat) return;
         const has = owned.has(hat.id);
         infoHat = hat;
+        infoDlg.classList.remove('is-border');
         renderInfoArt();
         document.getElementById('info-title').textContent = hat.label.toLowerCase();
         const chip = document.getElementById('info-chip');
@@ -422,8 +531,91 @@
 
       window.addEventListener('storage', e => { if (e.key === KEYS.selectedHat || e.key === KEYS.hatVariants) render(); });
 
+      // ── window borders: unlocked by throwing desktop John around ──
+      // main.js counts the throws and keeps the pick (frame.js shows it).
+      const { ipc } = JM;
+      const bordersEl = document.getElementById('borders');
+      let throwCount = 0;
+      let borderNow = document.documentElement.dataset.border || 'wood';
+      let hintLine = null;                       // keep John's hint steady between re-draws
+      function renderBorders() {
+        const t = throwCount;
+        document.getElementById('throw-count').innerHTML = withNums(plural(t, 'throw'));
+        const next = JM.BORDERS.filter(b => t < b.throws).sort((a, b) => a.throws - b.throws)[0];
+        const key = next ? 'closet.borders-locked' : 'closet.borders-unlocked';
+        if (!hintLine || hintLine.key !== key) hintLine = { key, text: JM.line(key, { throws: '{throws}' }) };
+        document.getElementById('border-hint').innerHTML =
+          withNums(hintLine.text.replace('{throws}', next ? plural(next.throws - t, 'more throw') : ''));
+        bordersEl.innerHTML = JM.BORDERS.map(b => {
+          const has = t >= b.throws;
+          const on = borderNow === b.id;
+          const chip = !b.throws ? '<span class="chip">always</span>'
+            : has ? '<span class="chip">owned</span>'
+            : `<span class="chip chip--locked">${withNums(`${b.throws} throws`)}</span>`;
+          const btn = on
+            ? '<button class="btn btn--sm is-selected" type="button" aria-pressed="true">using</button>'
+            : has
+              ? `<button class="btn btn--sm btn--pink" type="button" data-border="${esc(b.id)}"${ipc ? '' : ' disabled'}>use</button>`
+              : '<button class="btn btn--sm" type="button" disabled>locked</button>';
+          const name = `the ${b.label.toLowerCase()} border`;
+          const info = `<button class="info-btn" type="button" data-border-info="${esc(b.id)}" title="Preview ${esc(name)}" aria-label="About ${esc(name)}">${INFO_ICON}</button>`;
+          return `<article class="panel item${on ? ' is-worn' : ''}${has ? '' : ' is-locked'}">
+              ${info}
+              <div class="item-art"><div class="mini-win mini-win--${esc(b.id)}" aria-hidden="true"><i class="mini-bar"></i><i class="mini-page"></i></div></div>
+              <h3>${esc(b.label)}</h3>
+              ${chip}
+              ${btn}
+            </article>`;
+        }).join('');
+      }
+      // border info: the same sheet as the hats, with a preview window
+      function openBorderInfo(id) {
+        const b = JM.BORDERS.find(x => x.id === id);
+        if (!b) return;
+        const has = throwCount >= b.throws;
+        infoHat = null;
+        infoDlg.classList.add('is-border');
+        document.getElementById('info-mini').className = `mini-win mini-win--${b.id}`;
+        document.getElementById('pv-win').dataset.border = b.id;
+        JM.applyHat(document.getElementById('pv-hat'), 'bust');   // John in his current hat
+        document.getElementById('info-title').textContent = `${b.label.toLowerCase()} border`;
+        const chip = document.getElementById('info-chip');
+        chip.textContent = !b.throws ? 'always' : has ? 'owned' : 'locked';
+        chip.className = 'chip' + (has ? '' : ' chip--locked');
+        document.getElementById('info-desc').innerHTML = withNums(JM.line('closet.border.info.' + b.id));
+        document.getElementById('info-req').innerHTML = withNums(b.throws
+          ? JM.line('closet.border.unlock', { throws: b.throws })
+          : JM.line('closet.border.unlock-free'));
+        const progress = document.getElementById('info-progress');
+        progress.innerHTML = has ? '' : withNums(JM.line('closet.border.progress', { throws: plural(throwCount, 'throw') }));
+        progress.parentElement.classList.toggle('hidden', has);
+        infoDlg.classList.toggle('is-locked', !has);
+        infoDlg.showModal();
+      }
+
+      bordersEl.addEventListener('click', async e => {
+        const i = e.target.closest('[data-border-info]');
+        if (i) { openBorderInfo(i.dataset.borderInfo); return; }
+        const b = e.target.closest('[data-border]');
+        if (!b || !ipc) return;
+        try {
+          const res = await ipc.invoke('window-set-border', b.dataset.border);
+          if (res && res.border) borderNow = res.border;
+          if (borderNow === b.dataset.border) say.textContent = JM.line('closet.border.wear.' + borderNow);
+        } catch (err) { console.warn('[closet] could not change the border:', err); }
+        renderBorders();
+      });
+      if (ipc) {
+        ipc.invoke('buddy-get-throws').then(r => { throwCount = Number(r && r.throws) || 0; renderBorders(); }).catch(() => {});
+        ipc.on('buddy-throws', (_e, r) => { throwCount = Number(r && r.throws) || 0; renderBorders(); });
+        ipc.on('window-border', (_e, id) => { borderNow = id; renderBorders(); });
+      }
+
       say.textContent = JM.line(owned.size === 0 ? 'closet.no-hats-yet' : 'closet.hello');
       render();
+      renderBorders();
+      // the home page's throw counter links here
+      if (location.hash === "#window-borders") document.getElementById("window-borders").scrollIntoView();
     })();
   </script>
 </body>

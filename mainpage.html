@@ -71,6 +71,13 @@
     </a>
   </div>
 
+  <!-- the red "took damage" flash when he's poked (common.js hurtFlasher) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="hurt-red" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0" />
+    </filter>
+  </svg>
+
   <div class="john bob" id="john" title="Poke John">
     <img src="img/john-wave.png" alt="John" class="john-sprite px" draggable="false" />
     <img alt="" class="hidden" id="john-hat" draggable="false" />
@@ -119,10 +126,15 @@
       };
       JM.startBlinking(s => { shut = s; showFace(); });
 
-      // Poke: he winces and gives a little shake, then settles. (translate is
-      // separate from the bob's transform, so the bob keeps going underneath.)
+      // Poke: he winces, flashes red like desktop John hitting a wall, and
+      // gives a little shake, then settles. (translate is separate from the
+      // bob's transform, so the bob keeps going underneath.) The red flash
+      // follows Settings > desktop john > damage effect.
       const OUCH_MS = 450;
       const calm = matchMedia('(prefers-reduced-motion: reduce)');
+      const flashHurt = JM.hurtFlasher(document.querySelector('#hurt-red feColorMatrix'), document.body);
+      let hurtOn = true;
+      if (ipc) ipc.invoke('buddy-get-prefs').then(p => { hurtOn = !(p && p.hurt === false); }).catch(() => {});
       let ouchTimer = null, flinch = null;
       john.addEventListener('click', e => {
         if (ipc) ipc.send('buddy-say');        // desktop John says it, wherever he is
@@ -130,6 +142,7 @@
         ouch = true;
         showFace();
         ouchTimer = setTimeout(() => { ouch = false; showFace(); }, OUCH_MS);
+        if (hurtOn) flashHurt();
         if (calm.matches) return;              // the OS asks for less motion: just the face
         if (flinch) flinch.cancel();
         // a small side-to-side shake that dies down: 3px, then 2, then 1

@@ -107,7 +107,10 @@
           : JM.lineHTML('popup.screen-time', { total: fmt(total) });
         say(`${time} ${JM.lineHTML('popup.sign-off')}`);
       }
-      if (ipc) ipc.invoke('screentime-get-today').then(speak).catch(() => speak(null));
+      // ?say=<section>: one of his lines instead (e.g. buddy.borders-unlocked)
+      const sayKey = params.get('say');
+      if (sayKey && /^[\w.-]{1,64}$/.test(sayKey)) say(JM.lineHTML(sayKey));
+      else if (ipc) ipc.invoke('screentime-get-today').then(speak).catch(() => speak(null));
       else speak(null);
 
       // Gone after ~9s; hovering keeps it up a little longer; a click dismisses it.

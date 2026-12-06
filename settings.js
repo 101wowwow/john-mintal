@@ -111,6 +111,40 @@
   });
   renderFrame(!document.documentElement.classList.contains('no-frame'));
 
+  // ── Start with the computer (main.js asks the OS) ──────────────────────────
+  const loginPicks = $('login-picks');
+  function renderLogin(res) {
+    const supported = !!(res && res.supported);
+    loginPicks.querySelectorAll('input').forEach(i => {
+      i.checked = supported && i.value === (res.on ? 'on' : 'off');
+      i.disabled = !supported;
+    });
+    loginPicks.querySelectorAll('label').forEach(l => l.classList.toggle('is-disabled', !supported));
+    syncPicks(loginPicks);
+  }
+  loginPicks.addEventListener('change', async event => {
+    const want = event.target.value === 'on';
+    syncPicks(loginPicks);
+    if (!ipc) { flash($('login-notice'), 'this only works in the app.', true); return; }
+    try {
+      const res = await ipc.invoke('login-set', want);
+      renderLogin(res);
+      // Windows: turned off in Task Manager > Startup apps, which wins over this
+      if (res && res.supported && res.on !== want) flash($('login-notice'), 'windows is blocking it. turn john on in task manager > startup apps.', true);
+    } catch (e) {
+      console.warn('[settings] start at login failed:', e);
+      flash($('login-notice'), "couldn't change that. try again?", true);
+    }
+  });
+  renderLogin(null);
+  if (ipc) {
+    ipc.invoke('login-get').then(res => {
+      renderLogin(res);
+      // stays up (not a flash): running from source, there's nothing to set
+      if (res && !res.supported) $('login-notice').textContent = 'this only works in the installed app.';
+    }).catch(() => {});
+  }
+
   // ── Desktop John (main.js owns these: showing him, his speech bubbles, throwing) ──
   const johnPanel = $('john-panel');
   let johnPrefs = { visible: true, dialogue: true, bounce: true, float: true, hurt: true };

@@ -225,6 +225,110 @@ html:not(.no-frame) #jm-titlebar {
 .tb-min:hover .face { transform: translateY(-1px); }
 .tb-min:active .face { transform: translateY(3px); }
 .tb-min:focus-visible { outline: 2px dashed var(--pink-dark); outline-offset: 2px; }
+.tb-title { display: none; }               /* the window's name: retro borders only */
+
+/* --------------------------------------------------------------------------
+   Retro window borders (john's closet; unlocked by throwing desktop John).
+   frame.js sets <html data-border>. Same --frame width and --titlebar
+   height as the wood, so only the paint changes, never the window size.
+   The ::before line is the outer edge, ::after the edge around the page
+   (moved down under the title bar, so it frames just the page).
+   -------------------------------------------------------------------------- */
+html.has-titlebar[data-border="dialup"]:not(.no-frame)::after,
+html.has-titlebar[data-border="y2k"]:not(.no-frame)::after { top: calc(var(--frame) + var(--titlebar) - 2px); }
+html[data-border="dialup"]:not(.no-frame) .tb-title,
+html[data-border="y2k"]:not(.no-frame) .tb-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #fff;
+  font-weight: 700;
+  -webkit-font-smoothing: none;
+}
+.tb-icon { width: 16px; height: 16px; flex: 0 0 auto; image-rendering: auto; }
+html[data-border="dialup"]:not(.no-frame) .tb-min .under,
+html[data-border="y2k"]:not(.no-frame) .tb-min .under { display: none; }
+html[data-border="dialup"]:not(.no-frame) .tb-min:hover .face,
+html[data-border="y2k"]:not(.no-frame) .tb-min:hover .face,
+html[data-border="dialup"]:not(.no-frame) .tb-min:active .face,
+html[data-border="y2k"]:not(.no-frame) .tb-min:active .face { transform: none; }
+
+/* dial-up: the grey late-90s popup. Raised grey bevel all round, a navy
+   fading title bar, a beveled grey minimize key that pushes in. */
+html[data-border="dialup"]:not(.no-frame) { border-color: #c0c0c0; background: #c0c0c0; }
+html[data-border="dialup"]:not(.no-frame)::before {
+  border: 0;
+  box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #000, inset 2px 2px 0 #fff, inset -2px -2px 0 #808080;
+}
+html[data-border="dialup"]:not(.no-frame)::after {
+  border: 0;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #fff, inset 2px 2px 0 #404040, inset -2px -2px 0 #dfdfdf;
+}
+html[data-border="dialup"]:not(.no-frame) #jm-titlebar {
+  top: calc(var(--frame) - 4px);
+  left: calc(var(--frame) - 4px);
+  right: calc(var(--frame) - 4px);
+  height: calc(var(--titlebar) + 1px);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 3px 0 4px;
+  background: linear-gradient(90deg, #000080, #1084d0);
+  box-shadow: none;
+}
+html[data-border="dialup"]:not(.no-frame) .tb-title { font: 700 12px Tahoma, Verdana, 'Segoe UI', sans-serif; }
+html[data-border="dialup"]:not(.no-frame) .tb-min { width: 18px; height: 16px; }
+html[data-border="dialup"]:not(.no-frame) .tb-min .face {
+  top: 0;
+  bottom: 0;
+  border: 0;
+  border-radius: 0;
+  background: #c0c0c0;
+  box-shadow: inset -1px -1px 0 #000, inset 1px 1px 0 #fff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf;
+}
+html[data-border="dialup"]:not(.no-frame) .tb-min:active .face {
+  box-shadow: inset 1px 1px 0 #000, inset -1px -1px 0 #fff, inset 2px 2px 0 #808080, inset -2px -2px 0 #dfdfdf;
+}
+html[data-border="dialup"]:not(.no-frame) .tb-min .face::after { left: 4px; right: auto; width: 6px; bottom: 4px; background: #000; }
+html[data-border="dialup"]:not(.no-frame) .tb-min:active .face::after { translate: 1px 1px; }
+
+/* y2k: the glossy blue early-2000s window. A bright blue frame, a thick
+   shiny title bar across the whole top, a rounded blue minimize key. */
+html[data-border="y2k"]:not(.no-frame) { border-color: #0a5ae6; background: #0a5ae6; }
+html[data-border="y2k"]:not(.no-frame)::before {
+  border: 1px solid #00138c;
+  box-shadow: inset 1px 1px 0 #4f93ff, inset -1px -1px 0 #0040c4;
+}
+html[data-border="y2k"]:not(.no-frame)::after { border-color: #0036b0 #5a9bff #5a9bff #0036b0; }
+html[data-border="y2k"]:not(.no-frame) #jm-titlebar {
+  top: 1px;
+  left: 1px;
+  right: 1px;
+  height: calc(var(--frame) + var(--titlebar) - 3px);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 0 8px;
+  background: linear-gradient(180deg, #3d95ff 0%, #0a6af3 12%, #0058ee 45%, #0055ea 85%, #0046d6 100%);
+  box-shadow: inset 0 1px 0 #7fb6ff;
+}
+html[data-border="y2k"]:not(.no-frame) .tb-title {
+  font: 700 13px 'Trebuchet MS', Tahoma, 'Segoe UI', sans-serif;
+  text-shadow: 1px 1px 0 #0a1883;
+}
+html[data-border="y2k"]:not(.no-frame) .tb-min { width: 21px; height: 21px; }
+html[data-border="y2k"]:not(.no-frame) .tb-min .face {
+  top: 0;
+  bottom: 0;
+  border: 1px solid #fff;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #6aa6ff 0%, #2b6cf0 45%, #1d55d4 100%);
+  box-shadow: inset 0 -1px 0 #1240b0;
+}
+html[data-border="y2k"]:not(.no-frame) .tb-min:hover .face { background: linear-gradient(180deg, #8ebcff 0%, #3c7cf6 45%, #2560dc 100%); }
+html[data-border="y2k"]:not(.no-frame) .tb-min:active .face { background: linear-gradient(180deg, #1d55d4 0%, #1a4cc4 60%, #2b6cf0 100%); }
+html[data-border="y2k"]:not(.no-frame) .tb-min .face::after { left: 5px; right: auto; width: 7px; bottom: 4px; height: 3px; background: #fff; }
 
 body {
   font-family: var(--font);
@@ -397,8 +501,10 @@ h3 { font-size: 15px; }
 .btn--block  { display: flex; width: 100%; }
 .btn.is-selected { --face: var(--mint); --under: var(--mint-dark); }
 
-/* Back button: same two-layer construction, holds the trimmed arrow sprite.
-   Markup: <a class="btn btn--icon back-btn" href="mainpage.html"><img src="img/arrow.png" alt="Back"></a> */
+/* Back button: same two-layer construction, holds the pixel arrow (an SVG
+   pixel grid, so it stays crisp at every window size). It leans back a
+   little on hover, pointing the way.
+   Markup: <a class="btn btn--icon back-btn" href="mainpage.html"><img src="img/arrow.svg" alt="Back"></a> */
 .back-btn {
   flex: 0 0 auto;
   margin-bottom: 0;          /* lives in the topbar; the topbar has room */
@@ -406,9 +512,10 @@ h3 { font-size: 15px; }
 .back-btn img {
   width: 28px;
   height: auto;
-  image-rendering: pixelated;
   pointer-events: none;
+  transition: translate 80ms steps(2, end);
 }
+.back-btn:hover img { translate: -2px 0; }
 
 /* --------------------------------------------------------------------------
    Forms

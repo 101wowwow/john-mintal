@@ -90,7 +90,7 @@
 <body>
   <div class="page">
     <header class="topbar">
-      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.png" alt="Back"></a>
+      <a class="btn btn--icon back-btn" href="mainpage.html" title="Back"><img src="img/arrow.svg" alt="Back"></a>
       <h1>settings</h1>
     </header>
 
@@ -109,12 +109,22 @@
 
     <section class="panel">
       <h2>window frame</h2>
-      <p class="hint">a wood picture frame around john's windows. you can drag the window by it too.</p>
+      <p class="hint">a picture frame around john's windows. you can drag the window by it too. pick its look in john's closet.</p>
       <div class="chip-row" id="frame-picks" role="radiogroup" aria-label="window frame">
         <label class="btn btn--sm chip-pick"><input type="radio" name="frame" value="on" />on</label>
         <label class="btn btn--sm chip-pick"><input type="radio" name="frame" value="off" />off</label>
       </div>
       <div id="frame-notice" class="notice" role="status"></div>
+    </section>
+
+    <section class="panel">
+      <h2>start with your computer</h2>
+      <p class="hint">john opens by himself when you turn on your computer. desktop john comes right out; this window stays tucked away until you open it.</p>
+      <div class="chip-row" id="login-picks" role="radiogroup" aria-label="start with your computer">
+        <label class="btn btn--sm chip-pick"><input type="radio" name="login" value="on" />on</label>
+        <label class="btn btn--sm chip-pick"><input type="radio" name="login" value="off" />off</label>
+      </div>
+      <div id="login-notice" class="notice" role="status"></div>
     </section>
 
     <section class="panel" id="john-panel">
@@ -168,7 +178,7 @@
       <div class="opt-row">
         <div class="opt-text">
           <h3>damage effect</h3>
-          <p class="hint">throw him hard into a screen edge and he flashes red with a few sparks. off: he just winces.</p>
+          <p class="hint">throw him hard into a screen edge and he flashes red with a few sparks; poke the john on the home page and he flashes red too. off: they just wince.</p>
         </div>
         <div class="chip-row" data-pref="hurt" role="radiogroup" aria-label="john damage effect">
           <label class="btn btn--sm chip-pick"><input type="radio" name="john-hurt" value="on" />on</label>

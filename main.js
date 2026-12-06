@@ -95,8 +95,12 @@ let buddyOn = true;                   // desktop John shown at all (settings)
 let bounceOn = true;                  // throwing him sends him flying (settings)
 let floatOn = true;                   // his gentle idle bob (settings)
 let hurtOn = true;                    // red flash + sparks when he bonks an edge hard (settings)
+let startAtLogin = null;              // start with the computer (settings); null: never set yet, so it gets turned on
+let throws = 0;                       // throws that sent desktop John into a screen edge (unlocks window borders)
+let border = 'wood';                  // window border look (john's closet), drawn when the frame is on
 let buddyPos = null;                  // where desktop John was left ({x, y}, screen px)
 let buddyTop = 40;                    // layout px from his window's top to the top of his head/hat
+let buddyGaps = { left: 14, right: 14, bottom: 2 };   // layout px from his window's sides/bottom to John himself (buddy.html)
 let buddyDrag = null;                 // { dx, dy, timer, moved, samples } while he's being dragged
 let buddyFling = null;                // { x, y, vx, vy, last, timer } while he's flying after a throw
 let mainZoom = 1;                     // zoom actually applied (smaller if the screen is)
@@ -143,13 +147,17 @@ function loadWindowPrefs() {
   bounceOn = !(data && data.bounce === false);
   floatOn = !(data && data.float === false);
   hurtOn = !(data && data.hurt === false);
+  startAtLogin = data && typeof data.login === 'boolean' ? data.login : null;
+  const n = Number(data && data.throws);
+  throws = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  border = borderUnlocked(data && data.border) ? data.border : 'wood';
   const b = data && data.buddy;
   buddyPos = b && Number.isFinite(b.x) && Number.isFinite(b.y) ? { x: Math.round(b.x), y: Math.round(b.y) } : null;
 }
 function saveWindowPrefs() {
   const body = JSON.stringify({
     size: windowSize, frame: frameOn, dialogue: dialogueOn, buddyShown: buddyOn, bounce: bounceOn, float: floatOn, hurt: hurtOn,
-    buddy: buddyPos,
+    login: startAtLogin, throws, border, buddy: buddyPos,
   });
   fs.promises.writeFile(windowPrefsPath(), body, 'utf8').catch((err) => {
     console.warn('[main] could not save window prefs:', err.message);
@@ -174,6 +182,30 @@ function keepOnScreen(b) {
   return {
     x: Math.round(clamp(b.x, area.x, area.x + area.width - b.width)),
     y: Math.round(clamp(b.y, area.y, area.y + area.height - b.height)),
+    width: b.width,
+    height: b.height,
+  };
+}
+
+/**
+ * Desktop John's window is see-through room around him (his hat, the bob).
+ * His own edges inside it, in screen px: the gaps from each window edge.
+ */
+function buddyInsets() {
+  return {
+    left: buddyGaps.left * mainZoom,
+    right: buddyGaps.right * mainZoom,
+    top: Math.max(0, buddyTop - 2) * mainZoom,     // - his 2px rim
+    bottom: buddyGaps.bottom * mainZoom,
+  };
+}
+/** Like keepOnScreen, but for John: he stays on screen, his empty window margin may not. */
+function keepBuddyOnScreen(b) {
+  const i = buddyInsets();
+  const area = screen.getDisplayMatching(b).workArea;
+  return {
+    x: Math.round(clamp(b.x, area.x - i.left, area.x + area.width - b.width + i.right)),
+    y: Math.round(clamp(b.y, area.y - i.top, area.y + area.height - b.height + i.bottom)),
     width: b.width,
     height: b.height,
   };
@@ -211,9 +243,62 @@ const LOCAL_WEB_PREFS = {
 // crops the zoomed layout. Dropping the thick frame makes sizes exact.
 const EXACT_SIZE = { thickFrame: false };
 
+// ── Start with the computer ─────────────────────────────────────────────────
+// On by default (the first launch of the installed app turns it on), off in
+// settings. Started at login, the main window opens minimized (hidden on a
+// Mac) so it doesn't pop up on every boot; desktop John is out as usual.
+// Only the installed app does this: `npm start` would register Electron itself.
+
+const AT_LOGIN_ARG = '--at-login';
+/**
+ * Windows: the installer keeps each version in its own app-x.y.z folder, so
+ * the login item starts Update.exe, which runs whichever version is newest.
+ */
+function loginItemOptions() {
+  if (process.platform !== 'win32') return {};
+  return {
+    path: path.resolve(path.dirname(process.execPath), '..', 'Update.exe'),
+    args: ['--processStart', `"${path.basename(process.execPath)}"`, '--process-start-args', `"${AT_LOGIN_ARG}"`],
+  };
+}
+function loginSupported() {
+  if (!app.isPackaged) return false;
+  if (process.platform === 'darwin') return true;
+  return process.platform === 'win32' && fs.existsSync(loginItemOptions().path);
+}
+/** Whether it really starts at login (Windows: also off if turned off in Task Manager). */
+function loginState() {
+  if (!loginSupported()) return { supported: false, on: false };
+  try {
+    const s = app.getLoginItemSettings(loginItemOptions());
+    const on = process.platform === 'win32' && typeof s.executableWillLaunchAtLogin === 'boolean'
+      ? s.executableWillLaunchAtLogin : !!s.openAtLogin;
+    return { supported: true, on };
+  } catch (_) {
+    return { supported: true, on: !!startAtLogin };
+  }
+}
+function setStartAtLogin(on) {
+  if (!loginSupported()) return loginState();
+  try {
+    app.setLoginItemSettings({ openAtLogin: !!on, ...loginItemOptions() });
+    startAtLogin = !!on;
+    saveWindowPrefs();
+  } catch (err) {
+    console.warn('[main] could not change start at login:', err.message);
+  }
+  return loginState();
+}
+/** This launch came from the computer starting up (not someone opening the app). */
+function launchedAtLogin() {
+  if (process.argv.includes(AT_LOGIN_ARG)) return true;
+  if (process.platform !== 'darwin') return false;
+  try { return !!app.getLoginItemSettings().wasOpenedAtLogin; } catch (_) { return false; }
+}
+
 // ── Main window ─────────────────────────────────────────────────────────────
 
-function createMainWindow() {
+function createMainWindow({ quiet = false } = {}) {
   const { width, height, zoom } = mainPixels(screen.getPrimaryDisplay().workArea);
   mainZoom = zoom;
   const win = new BrowserWindow({
@@ -229,7 +314,7 @@ function createMainWindow() {
     title: 'John Mintal',
     icon: APP_ICON,
     backgroundColor: BG_COLOR,
-    webPreferences: { ...LOCAL_WEB_PREFS, zoomFactor: mainZoom },
+    webPreferences: { ...LOCAL_WEB_PREFS },   // zoom: keepZoom (never a zoomFactor here)
   });
   mainWindow = win;
   keepLocal(win);
@@ -237,6 +322,12 @@ function createMainWindow() {
   keepZoom(win);
   win.once('ready-to-show', () => {
     if (win.isDestroyed()) return;
+    if (quiet) {
+      // started with the computer: wait in the taskbar (Mac: the Dock icon
+      // brings it up), don't pop up over whatever's starting
+      if (process.platform !== 'darwin') win.minimize();
+      return;
+    }
     win.show();
     win.focus();
   });
@@ -250,13 +341,22 @@ function createMainWindow() {
   return win;
 }
 
-/** Every window uses the main window's zoom, so the size setting scales them all. */
+/**
+ * Every window uses the main window's zoom, so the size setting scales them all.
+ * Windows are never created with a zoomFactor web preference: that becomes
+ * the window's fallback zoom, and Chromium drops a zoom equal to its own
+ * default (1x) and falls back to it. So a window opened at medium or large
+ * could never go back to small: it reported 1x but kept drawing its page
+ * zoomed, cropped by the smaller window. Always set it, don't trust
+ * getZoomFactor() (it reports what was asked for, not what's drawn).
+ */
 function applyZoom(win) {
   if (!win || win.isDestroyed()) return;
-  if (win.webContents.getZoomFactor() !== mainZoom) win.webContents.setZoomFactor(mainZoom);
+  win.webContents.setZoomFactor(mainZoom);
 }
-/** A navigation or reload resets zoom to the window's starting value; re-apply it. */
+/** Set the zoom before the page's first paint, and again after every navigation or reload. */
 function keepZoom(win) {
+  applyZoom(win);
   win.webContents.on('did-navigate', () => applyZoom(win));
 }
 
@@ -279,6 +379,43 @@ function setFrame(on) {
   relayoutWindows();
   return frameOn;
 }
+
+// ── Window borders (john's closet) and the throws that unlock them ──────────
+// Every border is the same width (FRAME) with the same top strip, so picking
+// one is only a restyle (theme.css html[data-border]); no window changes size.
+// Throws needed for each: a throw counts once he hits a screen edge (once per throw).
+// common.js BORDERS lists the same ids for the closet.
+const BORDERS = { wood: 0, dialup: 100, y2k: 100 };
+function borderUnlocked(id) {
+  return Object.prototype.hasOwnProperty.call(BORDERS, id) && throws >= BORDERS[id];
+}
+/** Every window that draws the frame (main + timers). */
+function framedWindows() {
+  return [mainWindow, ...timerWindows.values()].filter(w => w && !w.isDestroyed());
+}
+function setBorder(id) {
+  if (!borderUnlocked(id)) return { border, frame: frameOn };
+  border = id;
+  if (!frameOn) setFrame(true);              // a border needs the frame on to show
+  saveWindowPrefs();
+  for (const win of framedWindows()) win.webContents.send('window-border', border);
+  return { border, frame: frameOn };
+}
+function throwInfo() {
+  return { throws, unlockAt: Math.min(...Object.values(BORDERS).filter(n => n > 0)) };
+}
+/** A throw just sent desktop John into a wall: count it, tell the pages, and cheer at an unlock. */
+function countThrow() {
+  throws += 1;
+  saveWindowPrefs();
+  const info = throwInfo();
+  // the closet keeps score; desktop John flashes the count over his head
+  for (const win of [...framedWindows(), buddyWindow]) {
+    if (win && !win.isDestroyed()) win.webContents.send('buddy-throws', info);
+  }
+  if (Object.values(BORDERS).includes(throws)) sayAfterLanding = 'buddy.borders-unlocked';
+}
+let sayAfterLanding = null;                  // a line for desktop John once he stops flying
 
 /** Resize the main window for the current size + frame (around its old center), then the rest. */
 function relayoutWindows() {
@@ -317,7 +454,7 @@ function resizeOtherWindows() {
     // John stands at the bottom middle of his window: keep him standing there
     const old = buddyWindow.getBounds();
     const { width, height } = buddySize();
-    const b = keepOnScreen({
+    const b = keepBuddyOnScreen({
       x: Math.round(old.x + (old.width - width) / 2),
       y: old.y + old.height - height,
       width,
@@ -360,7 +497,7 @@ function floatingWindow(bounds, title) {
     focusable: false,                  // clicking him never steals focus from what you're typing in
     show: false,
     title,
-    webPreferences: { ...LOCAL_WEB_PREFS, zoomFactor: mainZoom },
+    webPreferences: { ...LOCAL_WEB_PREFS },   // zoom: keepZoom (never a zoomFactor here)
   });
   keepLocal(win);
   keepZoom(win);
@@ -391,7 +528,7 @@ function buddyBounds() {
     const b = { ...buddyPos, width, height };
     const visible = screen.getAllDisplays().some(({ workArea: a }) =>
       b.x < a.x + a.width && b.x + width > a.x && b.y < a.y + a.height && b.y + height > a.y);
-    if (visible) return keepOnScreen(b);
+    if (visible) return keepBuddyOnScreen(b);
   }
   const a = screen.getPrimaryDisplay().workArea;   // respects the taskbar on any side
   return { x: a.x + a.width - width - BUDDY_MARGIN, y: a.y + a.height - height - BUDDY_MARGIN, width, height };
@@ -472,6 +609,7 @@ function stopBuddyDrag() {
     return true;
   }
   settleBuddy();
+  sayPending();
   return true;
 }
 
@@ -479,7 +617,7 @@ function stopBuddyDrag() {
 function settleBuddy() {
   const win = buddyWindow;
   if (!win || win.isDestroyed()) return;
-  const b = keepOnScreen(win.getBounds());   // never leave him half off-screen
+  const b = keepBuddyOnScreen(win.getBounds());   // never leave him half off-screen
   win.setBounds(b);
   buddyPos = { x: b.x, y: b.y };
   saveWindowPrefs();
@@ -507,7 +645,7 @@ function startBuddyFling(vx, vy) {
   stopBuddyFling(false);
   closeBubble();
   const b = win.getBounds();
-  buddyFling = { x: b.x, y: b.y, vx, vy, last: performance.now(), timer: setInterval(stepBuddyFling, 50) };
+  buddyFling = { x: b.x, y: b.y, vx, vy, last: performance.now(), hitWall: false, timer: setInterval(stepBuddyFling, 50) };
   win.webContents.send('buddy-fling', true);
 }
 
@@ -533,21 +671,26 @@ function stepBuddyFling() {
   f.vy *= k;
 
   // move, bouncing off any screen edge that has no other screen past it
-  // (work areas: the taskbar/dock counts as an edge too)
+  // (work areas: the taskbar/dock counts as an edge too). He bounces when
+  // John himself (hat included) touches the edge while moving into it: his
+  // see-through window margin may go past it. Moving away from an edge he's
+  // already over (dragged there) is no hit, so it never counts.
   const { width, height } = buddySize();
+  const i = buddyInsets();
   let x = f.x + f.vx * dt, y = f.y + f.vy * dt;
-  const cx = x + width / 2, cy = y + height / 2;
+  const left = x + i.left, right = x + width - i.right, top = y + i.top, bottom = y + height - i.bottom;
+  const cx = (left + right) / 2, cy = (top + bottom) / 2;
   const a = screen.getDisplayNearestPoint({ x: Math.round(cx), y: Math.round(cy) }).workArea;
   const vx0 = f.vx, vy0 = f.vy;
-  if (x < a.x && !onAnyScreen(x, cy)) {
-    x = a.x; f.vx = Math.abs(f.vx) * FLING.bounce;
-  } else if (x + width > a.x + a.width && !onAnyScreen(x + width - 1, cy)) {
-    x = a.x + a.width - width; f.vx = -Math.abs(f.vx) * FLING.bounce;
+  if (vx0 < 0 && left < a.x && !onAnyScreen(left, cy)) {
+    x = a.x - i.left; f.vx = -vx0 * FLING.bounce;
+  } else if (vx0 > 0 && right > a.x + a.width && !onAnyScreen(right - 1, cy)) {
+    x = a.x + a.width - width + i.right; f.vx = -vx0 * FLING.bounce;
   }
-  if (y < a.y && !onAnyScreen(cx, y)) {
-    y = a.y; f.vy = Math.abs(f.vy) * FLING.bounce;
-  } else if (y + height > a.y + a.height && !onAnyScreen(cx, y + height - 1)) {
-    y = a.y + a.height - height; f.vy = -Math.abs(f.vy) * FLING.bounce;
+  if (vy0 < 0 && top < a.y && !onAnyScreen(cx, top)) {
+    y = a.y - i.top; f.vy = -vy0 * FLING.bounce;
+  } else if (vy0 > 0 && bottom > a.y + a.height && !onAnyScreen(cx, bottom - 1)) {
+    y = a.y + a.height - height + i.bottom; f.vy = -vy0 * FLING.bounce;
   }
   f.x = x;
   f.y = y;
@@ -557,6 +700,8 @@ function stepBuddyFling() {
   const hitX = f.vx !== vx0 ? Math.abs(vx0) : 0;
   const hitY = f.vy !== vy0 ? Math.abs(vy0) : 0;
   const impact = Math.max(hitX, hitY);
+  // the first wall John actually collides with makes this throw count toward the borders
+  if ((f.vx !== vx0 || f.vy !== vy0) && !f.hitWall) { f.hitWall = true; countThrow(); }
   if (impact >= FLING.ouchSpeed) {
     const side = hitX >= hitY ? (vx0 < 0 ? 'left' : 'right') : (vy0 < 0 ? 'top' : 'bottom');
     win.webContents.send('buddy-ouch', { side, speed: Math.round(impact) });
@@ -578,7 +723,14 @@ function stopBuddyFling(land) {
   const win = buddyWindow;
   if (!win || win.isDestroyed()) return;
   win.webContents.send('buddy-fling', false);
-  if (land) settleBuddy();
+  if (land) { settleBuddy(); sayPending(); }
+}
+/** Say the line saved for when he lands (an unlock), once he's on the ground. */
+function sayPending() {
+  if (!sayAfterLanding) return;
+  const key = sayAfterLanding;
+  sayAfterLanding = null;
+  setTimeout(() => buddySay(key), 250);
 }
 
 /** Put John back where he belongs after the screens changed (e.g. a monitor unplugged). */
@@ -603,7 +755,8 @@ function closeBubble() {
  * wherever he is: above him, or below if he's at the top of the screen.
  * Nothing when dialogue is off in settings.
  */
-function buddySay() {
+/** Desktop John talks: today's screen time, or one of his lines (a john-dialogue.txt section). */
+function buddySay(lineKey) {
   if (shuttingDown || !dialogueOn || !buddyOn || buddyFling) return;   // no talking mid-air (or while hidden)
   const buddy = createBuddy();
   if (!buddy) return;
@@ -621,7 +774,9 @@ function buddySay() {
   const win = floatingWindow({ x, y: above ? headY - guess : b.y + b.height, width, height: guess }, 'John says');
   bubbleWindow = win;
   win.place = { above, x, width, headY, below: b.y + b.height, area };
-  win.loadFile(path.join(__dirname, 'bubble.html'), { query: { side: above ? 'above' : 'below', tail: String(tail) } });
+  const query = { side: above ? 'above' : 'below', tail: String(tail) };
+  if (typeof lineKey === 'string' && /^[\w.-]{1,64}$/.test(lineKey)) query.say = lineKey;
+  win.loadFile(path.join(__dirname, 'bubble.html'), { query });
   win.on('closed', () => { if (bubbleWindow === win) bubbleWindow = null; });
 }
 
@@ -749,7 +904,7 @@ function openTaskTimer(cardId) {
     title: 'Task timer',
     icon: APP_ICON,
     backgroundColor: BG_COLOR,
-    webPreferences: { ...LOCAL_WEB_PREFS, zoomFactor: mainZoom },
+    webPreferences: { ...LOCAL_WEB_PREFS },   // zoom: keepZoom (never a zoomFactor here)
   });
   timerWindows.set(id, win);
   keepLocal(win);
@@ -776,6 +931,12 @@ ipcMain.handle('window-set-size', (_event, size) => ({ size: setMainWindowSize(S
 // Sync on purpose: frame.js asks in each page's <head>, before anything is drawn.
 ipcMain.on('window-get-frame', (event) => { event.returnValue = frameOn; });
 ipcMain.handle('window-set-frame', (_event, on) => ({ frame: setFrame(on === true) }));
+// Sync on purpose, like the frame: frame.js asks in each page's <head>.
+ipcMain.on('window-get-border', (event) => { event.returnValue = border; });
+ipcMain.handle('window-set-border', (_event, id) => setBorder(String(id)));
+ipcMain.handle('buddy-get-throws', () => throwInfo());
+ipcMain.handle('login-get', () => loginState());
+ipcMain.handle('login-set', (_event, on) => setStartAtLogin(on === true));
 // Also sync, also from frame.js: only the main window gets the strip with the minimize button.
 const isMain = (event) => !!(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
 ipcMain.on('window-has-titlebar', (event) => { event.returnValue = isMain(event); });
@@ -788,8 +949,11 @@ ipcMain.on('buddy-hit', (event, over) => {
   if (fromBuddy(event)) buddyWindow.setIgnoreMouseEvents(!over, { forward: true });
 });
 ipcMain.on('buddy-metrics', (event, m) => {
+  if (!fromBuddy(event)) return;
   const top = Number(m && m.top);
-  if (fromBuddy(event) && Number.isFinite(top)) buddyTop = clamp(top, 0, BUDDY_SIZE.height);
+  if (Number.isFinite(top)) buddyTop = clamp(top, 0, BUDDY_SIZE.height);
+  const gap = (k, max) => { const n = Number(m && m[k]); return Number.isFinite(n) ? clamp(n, 0, max) : buddyGaps[k]; };
+  buddyGaps = { left: gap('left', BUDDY_SIZE.width / 2), right: gap('right', BUDDY_SIZE.width / 2), bottom: gap('bottom', BUDDY_SIZE.height / 2) };
 });
 ipcMain.on('buddy-drag-start', (event) => { if (fromBuddy(event)) startBuddyDrag(); });
 ipcMain.on('buddy-drag-move', (event) => { if (fromBuddy(event)) stepBuddyDrag(); });
@@ -829,6 +993,11 @@ ipcMain.on('timer-window-close', (event) => {
 // ── App lifecycle ───────────────────────────────────────────────────────────
 
 if (squirrelEvent || !app.requestSingleInstanceLock()) {
+  // Being uninstalled: take John off the startup list too, or Windows would
+  // keep trying to start an app that's gone.
+  if (squirrelEvent && process.argv.includes('--squirrel-uninstall')) {
+    try { app.setLoginItemSettings({ openAtLogin: false, ...loginItemOptions() }); } catch (_) { /* best effort */ }
+  }
   app.quit();
 } else {
   app.on('second-instance', () => showMainWindow());
@@ -845,9 +1014,10 @@ if (squirrelEvent || !app.requestSingleInstanceLock()) {
     }
     loadMascotState();
     loadWindowPrefs();
+    if (startAtLogin === null && loginSupported()) setStartAtLogin(true);   // on by default
     tracker.start(app.getPath('userData'));
     musicPlayer.init();
-    createMainWindow();
+    createMainWindow({ quiet: launchedAtLogin() });
     createBuddy();
     onTopTimer = setInterval(keepBuddyOnTop, ON_TOP_EVERY_MS);
     // A screen was unplugged or rearranged: bring John back onto one.

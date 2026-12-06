@@ -67,7 +67,12 @@ you've been on the computer {total} today. lazy bum AHEM bum... JKJK CHILLLL
 stretch break? Do some lunges or smth or like 5 pushups lol 
 go look at a tree for a sec. if ur in a desert.... then idk look at the sand 
 drink some water? i'll go get some too :>
-you're doing great, now rest! (maybe dont nap for 3 hours tho) 
+you're doing great, now rest! (maybe dont nap for 3 hours tho)
+
+# right after the throw that unlocks the retro window borders (he says it once he lands)
+[buddy.borders-unlocked]
+OK OK U WIN. retro window borders unlocked in my closet. now let me sit down for a sec
+that's enough throws to unlock the retro borders... my head is spinning. go check my closet
 
 
 # ── CHECK-IN PAGE ───────────────────────────────────────────────────────────
@@ -188,6 +193,47 @@ so far: {streak}-day streak
 
 [closet.progress-with-checkins]
 so far: {streak}-day streak and {checkins}
+
+# window borders (closet, under the hats). Unlocked by throwing desktop John
+# into the edge of the screen (a throw counts once he hits a wall); the numbers are set in common.js (BORDERS) and main.js.
+# {throws} = e.g. "1 more throw" / "63 more throws"
+[closet.borders-locked]
+{throws} to unlock the retro borders. yeet me into a wall, i can take it
+slam me into the edge of ur screen {throws} and ur windows go full vintage
+
+[closet.borders-unlocked]
+all borders unlocked. my back hurts but ur windows look retro af
+
+# border info (the blue "i" on each border): what it is
+[closet.border.info.wood]
+the og wood picture frame. handmade by john (he cannot use a saw)
+
+[closet.border.info.dialup]
+a grey popup straight outta the 90s. navy title bar, chunky bevels, the works. pls do not unplug the phone line
+
+[closet.border.info.y2k]
+the shiny blue window from the early 2000s. big glossy title bar, very "my first desktop"
+
+# border info: how to get it. {throws} = throws needed (common.js BORDERS)
+[closet.border.unlock]
+how to get it: throw desktop john into the edge of your screen {throws} times (grab him, fling him at a wall, let go)
+
+[closet.border.unlock-free]
+how to get it: it's yours from the start
+
+# border info, only while it's locked. {throws} = e.g. "1 throw" / "37 throws"
+[closet.border.progress]
+so far: {throws}
+
+# after picking a border
+[closet.border.wear.wood]
+back to the wood. classic. timeless. kinda splintery
+
+[closet.border.wear.dialup]
+dial-up mode. *modem screeching noises*
+
+[closet.border.wear.y2k]
+y2k mode. the computers survived and so did this look
 
 
 # ── STATS PAGE ──────────────────────────────────────────────────────────────

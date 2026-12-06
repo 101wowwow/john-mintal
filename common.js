@@ -127,6 +127,17 @@
       hat4: { left: -17.5, top: -5.5,  width: 135,   rotate: 0 },
     },
   };
+  // ── Window borders (john's closet) ────────────────────────────────────────
+  // Unlocked by throwing desktop John into a screen edge: throws = how many
+  // throws have to hit a wall.
+  // main.js owns the count and the pick (BORDERS there must match); frame.js
+  // puts the pick on <html data-border> and theme.css draws it.
+  const BORDERS = [
+    { id: 'wood',   label: 'Wood',    throws: 0 },
+    { id: 'dialup', label: 'Dial-up', throws: 100 },
+    { id: 'y2k',    label: 'Y2K',     throws: 100 },
+  ];
+
   /** The equipped hat's id, or null. A hat that isn't unlocked can't be worn. */
   function getSelectedHat() {
     const id = localStorage.getItem(KEYS.selectedHat);
@@ -219,6 +230,42 @@
       next();
     }, BLINK_EVERY[0] + Math.random() * (BLINK_EVERY[1] - BLINK_EVERY[0]));
     next();
+  }
+
+  // ── "Took a hit" red flash (desktop John on a hard bonk, home page John
+  // when poked). Full red for a moment, then it fades back to his own colors
+  // by easing an SVG feColorMatrix (the page's #hurt-red filter) toward "no
+  // change". Muted red: light green -> #f29e9e, dark green -> #c76666, so his
+  // face still reads. While it runs, `root` has the class "hurt" (apply the
+  // filter) and, for the first moment, "hurt-rim" (a red rim; the page's CSS
+  // fades it out). Returns flash(); a new flash starts over at full red.
+  const HURT_HOLD_MS = 160, HURT_FADE_MS = 320;
+  const NO_CHANGE = [1, 0, 0, 0, 0,  0, 1, 0, 0, 0,  0, 0, 1, 0, 0,  0, 0, 0, 1, 0];
+  const HURT_RED  = [0.234, 0.468, 0.078, 0, 0.221,
+                     0.303, 0.605, 0.101, 0, -0.323,
+                     0.303, 0.605, 0.101, 0, -0.323,
+                     0, 0, 0, 1, 0];
+  function hurtFlasher(matrixEl, root) {
+    let anim = 0;
+    const setRedness = s => {
+      if (matrixEl) matrixEl.setAttribute('values', NO_CHANGE.map((v, i) => (v + (HURT_RED[i] - v) * s).toFixed(3)).join(' '));
+    };
+    return function flash() {
+      cancelAnimationFrame(anim);
+      const t0 = performance.now();
+      setRedness(1);
+      root.classList.add('hurt', 'hurt-rim');
+      const step = now => {
+        const t = now - t0;
+        if (t >= HURT_HOLD_MS) root.classList.remove('hurt-rim');
+        const s = t < HURT_HOLD_MS ? 1 : Math.max(0, 1 - (t - HURT_HOLD_MS) / HURT_FADE_MS);
+        setRedness(s * s);                       // eases out
+        if (s > 0) { anim = requestAnimationFrame(step); return; }
+        anim = 0;
+        root.classList.remove('hurt');
+      };
+      anim = requestAnimationFrame(step);
+    };
   }
 
   // ── Daily streak (counted when the app is opened, not when the store is) ──
@@ -323,8 +370,8 @@
   window.JM = {
     ipc, localDate, parseLocalDate, daysAgo, daysBetween, shortDate,
     readJSON, writeJSON, esc, KEYS,
-    HATS, HAT_FIT, getSelectedHat, applyHat, watchHat, touchStreak,
-    hatVariant, hatSrc, setHatVariant, startBlinking,
+    HATS, HAT_FIT, BORDERS, getSelectedHat, applyHat, watchHat, touchStreak,
+    hatVariant, hatSrc, setHatVariant, startBlinking, hurtFlasher,
     currentStreak, checkinDays, meetsHat, unlockHats,
     toScore, line, lineHTML,
   };
