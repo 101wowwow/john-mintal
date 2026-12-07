@@ -265,13 +265,14 @@
         if (hit && hit.side) sparkBurst(hit.side, hit.speed || 0);
       });
 
-      // ── Thrown: main.js counted it; flash the count over his head
-      // ("38/100" until the borders unlock, then just the total).
+      // ── Thrown into a wall: main.js counted it; flash the count over his
+      // head ("38/100": throws / what the next locked border needs; once
+      // every border is unlocked, just the total).
       const tag = document.getElementById('throw-tag');
       if (ipc) ipc.on('buddy-throws', (_e, r) => {
         const n = Math.max(0, Number(r && r.throws) || 0);
-        const goal = Math.max(1, Number(r && r.unlockAt) || 100);
-        const done = n >= goal;
+        const goal = Number(r && r.unlockAt) || 0;
+        const done = !goal;
         tag.innerHTML = done ? `<b>${n}</b> throws` : `<b>${n}</b>/${goal}`;
         tag.classList.toggle('is-done', done);
         tag.classList.remove('show');

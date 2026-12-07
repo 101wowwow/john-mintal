@@ -38,6 +38,8 @@ body.home .now-playing { -webkit-app-region: no-drag; }
   pointer-events: none;
   user-select: none;
 }
+/* the pixel-art title (john's closet): 89px of art at exactly 2x, crisp */
+.logo--pixel { width: 178px; image-rendering: pixelated; }
 
 /* ── Settings: an icon button in the top-right corner ────────────────── */
 .settings-btn {

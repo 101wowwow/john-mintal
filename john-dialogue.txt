@@ -69,10 +69,15 @@ go look at a tree for a sec. if ur in a desert.... then idk look at the sand
 drink some water? i'll go get some too :>
 you're doing great, now rest! (maybe dont nap for 3 hours tho)
 
-# right after the throw that unlocks the retro window borders (he says it once he lands)
-[buddy.borders-unlocked]
-OK OK U WIN. retro window borders unlocked in my closet. now let me sit down for a sec
-that's enough throws to unlock the retro borders... my head is spinning. go check my closet
+# right after the throw that unlocks a window border (he says it once he lands).
+# One section per border: dial-up at 100 throws, y2k at 200.
+[buddy.border-unlocked.dialup]
+OK OK U WIN. the dial-up border is unlocked in my closet. now let me sit down for a sec
+100 wall hits... my head is spinning. go check my closet, dial-up is urs
+
+[buddy.border-unlocked.y2k]
+200 WALLS. u unlocked the y2k border. i think i can see sound now
+y2k border unlocked. that's it, i'm filing a complaint with the screen edge
 
 
 # ── CHECK-IN PAGE ───────────────────────────────────────────────────────────
@@ -198,8 +203,8 @@ so far: {streak}-day streak and {checkins}
 # into the edge of the screen (a throw counts once he hits a wall); the numbers are set in common.js (BORDERS) and main.js.
 # {throws} = e.g. "1 more throw" / "63 more throws"
 [closet.borders-locked]
-{throws} to unlock the retro borders. yeet me into a wall, i can take it
-slam me into the edge of ur screen {throws} and ur windows go full vintage
+{throws} to unlock the next border. yeet me into a wall, i can take it
+slam me into the edge of ur screen {throws} and ur windows get a new look
 
 [closet.borders-unlocked]
 all borders unlocked. my back hurts but ur windows look retro af
@@ -224,6 +229,17 @@ how to get it: it's yours from the start
 # border info, only while it's locked. {throws} = e.g. "1 throw" / "37 throws"
 [closet.border.progress]
 so far: {throws}
+
+# home page title (closet, under the borders): the "Mint Condition" logo's look
+[closet.logo-hint]
+how my name looks on the home page. no unlocking, it's on the house
+
+# after picking one
+[closet.logo.wear.classic]
+the og wavy logo. smooth like my head
+
+[closet.logo.wear.pixel]
+pixel logo!! now i look like a game title. press start
 
 # after picking a border
 [closet.border.wear.wood]

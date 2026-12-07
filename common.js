@@ -71,6 +71,7 @@
     hatVariants:    'hatVariants',              // { hatId: variantId } for hats with looks to pick (ear muff band)
     playlists:      'musicPlaylists',
     recapRange:     'musicRecapRange',          // music recap page: last range picked ('week' | 'month' | 'year' | 'all')
+    titleLogo:      'titleLogo',                // the home page's "Mint Condition" title: a LOGOS id (mainpage.html reads it before paint)
   };
 
   // ── Hats ───────────────────────────────────────────────────────────────────
@@ -135,8 +136,21 @@
   const BORDERS = [
     { id: 'wood',   label: 'Wood',    throws: 0 },
     { id: 'dialup', label: 'Dial-up', throws: 100 },
-    { id: 'y2k',    label: 'Y2K',     throws: 100 },
+    { id: 'y2k',    label: 'Y2K',     throws: 200 },
   ];
+
+  // ── Home page title looks (john's closet; free, no unlock) ─────────────
+  // logo-pixel.png is the logo redrawn as pixel art at half size, so it's
+  // shown at exactly 2x with crisp pixels (mainpage.css .logo--pixel).
+  const LOGOS = [
+    { id: 'classic', label: 'Classic', src: 'img/logo.png' },
+    { id: 'pixel',   label: 'Pixel',   src: 'img/logo-pixel.png', pixel: true },
+  ];
+  /** The picked title look (a LOGOS entry). */
+  function titleLogo() {
+    const id = localStorage.getItem(KEYS.titleLogo);
+    return LOGOS.find(l => l.id === id) || LOGOS[0];
+  }
 
   /** The equipped hat's id, or null. A hat that isn't unlocked can't be worn. */
   function getSelectedHat() {
@@ -370,7 +384,7 @@
   window.JM = {
     ipc, localDate, parseLocalDate, daysAgo, daysBetween, shortDate,
     readJSON, writeJSON, esc, KEYS,
-    HATS, HAT_FIT, BORDERS, getSelectedHat, applyHat, watchHat, touchStreak,
+    HATS, HAT_FIT, BORDERS, LOGOS, titleLogo, getSelectedHat, applyHat, watchHat, touchStreak,
     hatVariant, hatSrc, setHatVariant, startBlinking, hurtFlasher,
     currentStreak, checkinDays, meetsHat, unlockHats,
     toScore, line, lineHTML,

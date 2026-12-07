@@ -221,6 +221,7 @@
     .mini-win--y2k .mini-bar::after { width: 7px; height: 7px; border: 1px solid #fff; border-radius: 2px; background: #2b6cf0; }
     .mini-win--y2k .mini-page { box-shadow: inset 0 0 0 1px #0036b0; }
     .item.is-locked .mini-win { filter: grayscale(1) opacity(0.45); }
+    .item-art--logo { width: 100%; }               /* the title is wide: use the card's width */
 
     /* ── Border info sheet: same sheet as the hats, a preview window in
        place of the try-on mirror (in full color even while locked, so you
@@ -317,6 +318,11 @@
     <div class="closet-head" id="window-borders"><h2>window borders</h2><span class="label" id="throw-count"></span></div>
     <p class="closet-sub" id="border-hint"></p>
     <section class="closet" id="borders" aria-label="Window borders"></section>
+
+    <!-- The home page's "Mint Condition" title (free looks; common.js LOGOS) -->
+    <div class="closet-head" id="home-title"><h2>home page title</h2></div>
+    <p class="closet-sub" id="logo-hint"></p>
+    <section class="closet" id="logos" aria-label="Home page title"></section>
   </div>
 
   <!-- Hat info (text: john-dialogue.txt [closet.info.*] and [closet.unlock]),
@@ -536,18 +542,25 @@
       const { ipc } = JM;
       const bordersEl = document.getElementById('borders');
       let throwCount = 0;
+      let unlocked = null;                       // ids main.js says are unlocked (kept older unlocks included)
+      const hasBorder = b => (unlocked ? unlocked.includes(b.id) : throwCount >= b.throws);
+      function takeThrows(r) {
+        throwCount = Number(r && r.throws) || 0;
+        unlocked = r && Array.isArray(r.unlocked) ? r.unlocked : null;
+        renderBorders();
+      }
       let borderNow = document.documentElement.dataset.border || 'wood';
       let hintLine = null;                       // keep John's hint steady between re-draws
       function renderBorders() {
         const t = throwCount;
         document.getElementById('throw-count').innerHTML = withNums(plural(t, 'throw'));
-        const next = JM.BORDERS.filter(b => t < b.throws).sort((a, b) => a.throws - b.throws)[0];
+        const next = JM.BORDERS.filter(b => !hasBorder(b)).sort((a, b) => a.throws - b.throws)[0];
         const key = next ? 'closet.borders-locked' : 'closet.borders-unlocked';
         if (!hintLine || hintLine.key !== key) hintLine = { key, text: JM.line(key, { throws: '{throws}' }) };
         document.getElementById('border-hint').innerHTML =
           withNums(hintLine.text.replace('{throws}', next ? plural(next.throws - t, 'more throw') : ''));
         bordersEl.innerHTML = JM.BORDERS.map(b => {
-          const has = t >= b.throws;
+          const has = hasBorder(b);
           const on = borderNow === b.id;
           const chip = !b.throws ? '<span class="chip">always</span>'
             : has ? '<span class="chip">owned</span>'
@@ -572,7 +585,7 @@
       function openBorderInfo(id) {
         const b = JM.BORDERS.find(x => x.id === id);
         if (!b) return;
-        const has = throwCount >= b.throws;
+        const has = hasBorder(b);
         infoHat = null;
         infoDlg.classList.add('is-border');
         document.getElementById('info-mini').className = `mini-win mini-win--${b.id}`;
@@ -606,14 +619,42 @@
         renderBorders();
       });
       if (ipc) {
-        ipc.invoke('buddy-get-throws').then(r => { throwCount = Number(r && r.throws) || 0; renderBorders(); }).catch(() => {});
-        ipc.on('buddy-throws', (_e, r) => { throwCount = Number(r && r.throws) || 0; renderBorders(); });
+        ipc.invoke('buddy-get-throws').then(takeThrows).catch(() => {});
+        ipc.on('buddy-throws', (_e, r) => takeThrows(r));
         ipc.on('window-border', (_e, id) => { borderNow = id; renderBorders(); });
       }
+
+      // ── home page title: the "Mint Condition" logo's look (free, no unlock).
+      // Saved in localStorage; mainpage.html swaps it in before its first paint.
+      const logosEl = document.getElementById('logos');
+      document.getElementById('logo-hint').textContent = JM.line('closet.logo-hint');
+      function renderLogos() {
+        const now = JM.titleLogo().id;
+        logosEl.innerHTML = JM.LOGOS.map(l => {
+          const on = l.id === now;
+          const btn = on
+            ? '<button class="btn btn--sm is-selected" type="button" aria-pressed="true">using</button>'
+            : `<button class="btn btn--sm btn--pink" type="button" data-logo="${esc(l.id)}">use</button>`;
+          return `<article class="panel item${on ? ' is-worn' : ''}">
+              <div class="item-art item-art--logo"><img src="${esc(l.src)}" alt=""${l.pixel ? ' class="px"' : ''}></div>
+              <h3>${esc(l.label)}</h3>
+              <span class="chip">always</span>
+              ${btn}
+            </article>`;
+        }).join('');
+      }
+      logosEl.addEventListener('click', e => {
+        const b = e.target.closest('[data-logo]');
+        if (!b) return;
+        localStorage.setItem(KEYS.titleLogo, b.dataset.logo);
+        say.textContent = JM.line('closet.logo.wear.' + b.dataset.logo);
+        renderLogos();
+      });
 
       say.textContent = JM.line(owned.size === 0 ? 'closet.no-hats-yet' : 'closet.hello');
       render();
       renderBorders();
+      renderLogos();
       // the home page's throw counter links here
       if (location.hash === "#window-borders") document.getElementById("window-borders").scrollIntoView();
     })();

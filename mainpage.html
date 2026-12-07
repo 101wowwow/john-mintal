@@ -37,7 +37,19 @@
     </symbol>
   </svg>
 
-  <img src="img/logo.png" alt="Mint Condition" class="logo" />
+  <img src="img/logo.png" alt="Mint Condition" class="logo" id="logo" />
+  <script>
+    // The title's look (john's closet > home page title), swapped in right
+    // here so the first paint already shows it. (common.js KEYS.titleLogo
+    // and LOGOS; common.js loads further down.)
+    try {
+      if (localStorage.getItem('titleLogo') === 'pixel') {
+        const logo = document.getElementById('logo');
+        logo.src = 'img/logo-pixel.png';
+        logo.classList.add('logo--pixel');
+      }
+    } catch (_) { /* no storage: the classic logo */ }
+  </script>
 
   <a class="btn btn--icon settings-btn" href="settings.html" title="Settings" aria-label="Settings">
     <svg class="ico"><use href="#i-gear" /></svg>

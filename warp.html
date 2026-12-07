@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>John Mintal</title>
+  <!--
+    The home page's warp. main.js puts this see-through window over the home
+    page's spot and sends a picture of the page.
+     - in:  opening / coming back. The picture warps in, then the real window
+            shows up underneath and this one closes.
+     - out: minimizing / closing. The picture covers the real window (which
+            then hides), and warps away.
+    Two looks, picked by the window border:
+     - plain (wood, or no frame): grows out of the middle while it fades in.
+     - tv (dial-up, y2k): an old TV. On: a dot stretches into a bright line
+       that opens up into the picture. Off: the picture collapses into a
+       line, then a dot, and the dot fades.
+  -->
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+    #pic {
+      position: absolute;
+      opacity: 0;
+      transform-origin: 50% 50%;
+      user-select: none;
+      pointer-events: none;
+    }
+    #pic.held { opacity: 1; }
+
+    /* ── plain ── (how long each takes: main.js waits for it to end) */
+    #pic.in { animation: warp 240ms ease-out both; }
+    /* minimizing / closing: the same warp played backwards, a little quicker */
+    #pic.out { animation: warp 200ms ease-out both reverse; }
+    /* grows out of the middle while it fades in, with a tiny overshoot.
+       Smaller first scale = bigger warp; drop the 70% step for no overshoot. */
+    @keyframes warp {
+      0%   { opacity: 0; transform: scale(0.7); }
+      70%  { opacity: 1; transform: scale(1.015); }
+      100% { opacity: 1; transform: none; }
+    }
+
+    /* ── tv ── the line is the picture squashed flat and washed out white
+       (brightness up, color down). Line thickness / dot size = the small
+       scale numbers. */
+    #pic.tv-in { animation: tv-on 460ms ease-out both; }
+    #pic.tv-out { animation: tv-off 380ms ease-in both; }
+    @keyframes tv-on {
+      0%   { opacity: 0; transform: scale(0.015, 0.008); filter: brightness(6) saturate(0.2); }
+      8%   { opacity: 1; transform: scale(0.015, 0.008); filter: brightness(6) saturate(0.2); }  /* a dot */
+      38%  { opacity: 1; transform: scale(1, 0.008);     filter: brightness(6) saturate(0.2); }  /* a line */
+      72%  { opacity: 1; transform: scale(1, 1);         filter: brightness(1.5) saturate(0.8); } /* opens up */
+      100% { opacity: 1; transform: none;                filter: brightness(1) saturate(1); }
+    }
+    @keyframes tv-off {
+      0%   { opacity: 1; transform: none;                filter: brightness(1) saturate(1); }
+      45%  { opacity: 1; transform: scale(1, 0.008);     filter: brightness(6) saturate(0.2); }  /* a line */
+      75%  { opacity: 1; transform: scale(0.015, 0.008); filter: brightness(6) saturate(0.2); }  /* a dot */
+      100% { opacity: 0; transform: scale(0.015, 0.008); filter: brightness(6) saturate(0.2); }  /* fades */
+    }
+  </style>
+</head>
+<body>
+  <img id="pic" alt="">
+  <script>
+    const { ipcRenderer, webFrame } = require('electron');
+    const pic = document.getElementById('pic');
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+    // r: { src, x, y, w, h, dir, look }: the picture, where the window is, in
+    // screen points from this window's corner, which way to warp ('in' /
+    // 'out'), and how ('plain' / 'tv')
+    ipcRenderer.once('warp-play', async (_event, r) => {
+      const z = webFrame.getZoomFactor() || 1;
+      Object.assign(pic.style, {
+        left: r.x / z + 'px', top: r.y / z + 'px',
+        width: r.w / z + 'px', height: r.h / z + 'px',
+      });
+      pic.src = r.src;
+      try { await pic.decode(); } catch (_) {}
+      pic.addEventListener('animationend', () => ipcRenderer.send('warp-done'), { once: true });
+      if (r.dir === 'out') {
+        // cover the real window first (on screen for real), so it can hide
+        pic.classList.add('held');
+        await nextFrame();
+        await nextFrame();
+        ipcRenderer.send('warp-covered');
+      }
+      const prefix = r.look === 'tv' ? 'tv-' : '';
+      pic.classList.add(prefix + (r.dir === 'out' ? 'out' : 'in'));
+    });
+  </script>
+</body>
+</html>

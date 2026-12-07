@@ -1,6 +1,6 @@
 # Builds John Mintal for Mac and Windows on GitHub's own computers.
 #
-#   Push a tag like v1.5.2  -> builds both, then makes a GitHub Release with the files
+#   Push a tag like v1.5.3  -> builds both, then makes a GitHub Release with the files
 #   Actions tab > "Build John Mintal" > Run workflow -> test build, files under the run (no release)
 
 name: Build John Mintal

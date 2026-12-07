@@ -1,19 +1,11 @@
-## What's new in 1.5.1
+## What's new in 1.5.2
 
 ### John's closet
-- **Retro window borders!** Two new looks for John's window: **dial-up**, a grey late-90s popup with a navy title bar, and **y2k**, a glossy blue early-2000s window. Find them under **window borders** in the closet, next to the wood frame.
-- **Unlock them by throwing desktop John into a wall.** Fling him at the edge of your screen: every throw that hits a wall counts, and 100 unlocks both. A little counter pops up over his head each time, and he lets you know when you've done it.
-- **Preview before you unlock.** Tap the blue "i" on any border to see John's window wearing it.
-
-### Desktop John
-- **John starts with your computer.** Turn it on and desktop John is already there. The main window waits in the taskbar instead of popping up over everything. Don't want that? Turn it off in **Settings → start with your computer**.
-
-### Home page
-- **Poke John and he feels it.** He flashes red for a second, just like desktop John hitting a wall. (Turn it off with **Settings → desktop john → damage effect**.)
+- **Pixel title!** Switch the "Mint Condition" title on the home page to pixel art in the closet, under **home page title**. It's free, no unlocking.
+- **The y2k border now takes 200 throws** (dial-up is still 100), so there's a next goal after dial-up. If you were using y2k with fewer than 200, your window goes back to wood until you get there.
+- Desktop John's throw counter now counts toward whichever border is next, and he tells you which one you just unlocked.
 
 ### Look and feel
-- **A new back arrow.** Same pink, now real pixel art with an outline and a little shading, sharp at every window size. It nudges back when you hover it.
-
-### Bug fixes
-- **Window size works both ways now.** Switching from medium or large back to small used to shrink the window but leave the page inside it zoomed in, so the right side and bottom were cut off. Every window (the main one, task timers, desktop John and his speech bubbles) now resizes properly in every direction.
-- **Desktop John bounces off the actual edge.** He used to bounce off an invisible wall a little before he reached the edge of your screen (most of all at the top, where he keeps room for his hat). Now he bounces when he actually touches it, and only a throw where he really hits the wall counts toward the borders.
+- **The window warps in and out.** Opening John Mintal or bringing it back from the taskbar makes the home page quickly grow and fade in from the middle, instead of just popping up. Minimizing it with the button or closing it plays that backwards, so it shrinks and fades away.
+- **Dial-up and y2k windows turn on like an old TV.** With one of those borders on, the window opens as a bright line that expands into the picture, and when you minimize or close it, it collapses to a line, then a dot, then goes dark.
+- **Buttons pop a little more.** Every button has a small pixel drop shadow now, like the panels, plus a light edge along the top. The shadow grows when you hover and tucks in when you press.

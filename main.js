@@ -150,6 +150,8 @@ function loadWindowPrefs() {
   startAtLogin = data && typeof data.login === 'boolean' ? data.login : null;
   const n = Number(data && data.throws);
   throws = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  // a border that isn't unlocked (anymore) goes back to wood: y2k needed 100
+  // throws in 1.5.1, it needs 200 now
   border = borderUnlocked(data && data.border) ? data.border : 'wood';
   const b = data && data.buddy;
   buddyPos = b && Number.isFinite(b.x) && Number.isFinite(b.y) ? { x: Math.round(b.x), y: Math.round(b.y) } : null;
@@ -320,6 +322,7 @@ function createMainWindow({ quiet = false } = {}) {
   keepLocal(win);
   // Page-to-page links must keep the chosen zoom.
   keepZoom(win);
+  warpOnShowHide(win);
   win.once('ready-to-show', () => {
     if (win.isDestroyed()) return;
     if (quiet) {
@@ -328,8 +331,7 @@ function createMainWindow({ quiet = false } = {}) {
       if (process.platform !== 'darwin') win.minimize();
       return;
     }
-    win.show();
-    win.focus();
+    warpIn(win);
   });
   win.loadFile(path.join(__dirname, 'mainpage.html'));
   win.on('closed', () => {
@@ -385,7 +387,7 @@ function setFrame(on) {
 // one is only a restyle (theme.css html[data-border]); no window changes size.
 // Throws needed for each: a throw counts once he hits a screen edge (once per throw).
 // common.js BORDERS lists the same ids for the closet.
-const BORDERS = { wood: 0, dialup: 100, y2k: 100 };
+const BORDERS = { wood: 0, dialup: 100, y2k: 200 };
 function borderUnlocked(id) {
   return Object.prototype.hasOwnProperty.call(BORDERS, id) && throws >= BORDERS[id];
 }
@@ -401,19 +403,23 @@ function setBorder(id) {
   for (const win of framedWindows()) win.webContents.send('window-border', border);
   return { border, frame: frameOn };
 }
+/** The count, the next goal (throws the next locked border needs, or null), and what's unlocked. */
 function throwInfo() {
-  return { throws, unlockAt: Math.min(...Object.values(BORDERS).filter(n => n > 0)) };
+  const ids = Object.keys(BORDERS);
+  const goals = ids.filter(id => !borderUnlocked(id)).map(id => BORDERS[id]);
+  return { throws, unlockAt: goals.length ? Math.min(...goals) : null, unlocked: ids.filter(borderUnlocked) };
 }
 /** A throw just sent desktop John into a wall: count it, tell the pages, and cheer at an unlock. */
 function countThrow() {
   throws += 1;
   saveWindowPrefs();
   const info = throwInfo();
+  const fresh = Object.keys(BORDERS).filter(id => BORDERS[id] === throws);
   // the closet keeps score; desktop John flashes the count over his head
   for (const win of [...framedWindows(), buddyWindow]) {
     if (win && !win.isDestroyed()) win.webContents.send('buddy-throws', info);
   }
-  if (Object.values(BORDERS).includes(throws)) sayAfterLanding = 'buddy.borders-unlocked';
+  if (fresh.length) sayAfterLanding = 'buddy.border-unlocked.' + fresh[fresh.length - 1];
 }
 let sayAfterLanding = null;                  // a line for desktop John once he stops flying
 
@@ -465,6 +471,144 @@ function resizeOtherWindows() {
     buddyPos = { x: b.x, y: b.y };
     saveWindowPrefs();
   }
+}
+
+// ── The warp ────────────────────────────────────────────────────────────────
+// The home page doesn't just pop up or vanish. A see-through window over its
+// spot (warp.html) plays a picture of the page:
+//  - in:  opening, or coming back from the taskbar. It warps out from the
+//         middle, then the real window shows underneath and the picture goes.
+//  - out: the minimize button, or closing. The picture covers the window, the
+//         window hides, and the picture warps back into the middle.
+// While it's minimized the window is see-through (opacity 0), so it never
+// flashes up before its warp. If anything goes wrong (no picture, a slow
+// page) it just shows / minimizes / closes the normal way.
+// The retro borders (dial-up, y2k) turn on and off like an old TV instead.
+
+const WARP_PAD = 0.03;          // room around the window for the overshoot, each side
+const WARP_GIVE_UP_MS = 2500;   // never keep the app hidden longer than this
+const WARP_HANDOFF_MS = 250;    // picture stays over the real window while it appears
+const TV_BORDERS = ['dialup', 'y2k'];
+let warping = false;            // one at a time: anything in the meantime happens plainly
+
+/** How the warp looks: 'tv' with a retro border showing, 'plain' otherwise. */
+function warpLook() {
+  return frameOn && TV_BORDERS.includes(border) ? 'tv' : 'plain';
+}
+
+/** Make the main window plainly there. */
+function revealNow(win) {
+  if (!win || win.isDestroyed()) return;
+  win.setOpacity(1);
+  if (!win.isVisible()) win.show();
+  win.focus();
+}
+
+/** A picture of the page (once its images and fonts are in), or null. */
+async function snapPage(win) {
+  try {
+    const wc = win.webContents;
+    if (wc.isLoading()) await new Promise((r) => wc.once('did-finish-load', r));
+    await wc.executeJavaScript('document.fonts.ready.then(() => true)');
+    const shot = await wc.capturePage(undefined, { stayHidden: true });
+    return shot && !shot.isEmpty() ? shot : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Play the picture warping 'in' or 'out' over the window's spot. onCovered
+ * runs once an 'out' picture is on screen over the window. Resolves when the
+ * warp ends (or gives up) with a function that takes the picture away.
+ */
+function playWarp(win, shot, dir, onCovered) {
+  return new Promise((resolve) => {
+    const b = win.getContentBounds();
+    const padX = Math.round(b.width * WARP_PAD);
+    const padY = Math.round(b.height * WARP_PAD);
+    const fx = new BrowserWindow({
+      x: b.x - padX, y: b.y - padY,
+      width: b.width + padX * 2, height: b.height + padY * 2,
+      frame: false,
+      ...EXACT_SIZE,
+      transparent: true,
+      hasShadow: false,
+      alwaysOnTop: true,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      focusable: false,
+      show: false,
+      title: 'John Mintal',
+      webPreferences: { ...LOCAL_WEB_PREFS },
+    });
+    fx.setIgnoreMouseEvents(true);
+    let ended = false;
+    let giveUp = null;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(giveUp);
+      resolve(() => { if (!fx.isDestroyed()) fx.destroy(); });
+    };
+    giveUp = setTimeout(end, WARP_GIVE_UP_MS);
+    fx.webContents.ipc.once('warp-covered', () => { if (onCovered) onCovered(); });
+    fx.webContents.ipc.once('warp-done', end);
+    fx.webContents.once('did-finish-load', () => {
+      if (ended || fx.isDestroyed()) return;
+      // where the window is, measured from where this one actually landed
+      const at = fx.getContentBounds();
+      fx.showInactive();
+      fx.webContents.send('warp-play', {
+        src: shot.toDataURL(), dir, look: warpLook(),
+        x: b.x - at.x, y: b.y - at.y, w: b.width, h: b.height,
+      });
+    });
+    fx.loadFile(path.join(__dirname, 'warp.html')).catch(end);
+  });
+}
+
+/** Bring the main window up with the warp (first show, or back from minimized). */
+async function warpIn(win) {
+  if (warping) return revealNow(win);
+  warping = true;
+  const shot = await snapPage(win);
+  const remove = shot && !win.isDestroyed() ? await playWarp(win, shot, 'in') : null;
+  warping = false;
+  if (!win.isDestroyed() && !win.isMinimized()) revealNow(win);   // minimized meanwhile: waits for the next restore
+  if (remove) setTimeout(remove, WARP_HANDOFF_MS);
+}
+
+/** Warp the main window away, then do(): minimize or close it. */
+async function warpOut(win, then) {
+  if (warping || win.isMinimized() || !win.isVisible() || win.getOpacity() < 1) return then();
+  warping = true;
+  const hide = () => { if (!win.isDestroyed()) win.setOpacity(0); };
+  const shot = await snapPage(win);
+  const remove = shot && !win.isDestroyed() ? await playWarp(win, shot, 'out', hide) : null;
+  warping = false;
+  hide();
+  if (!win.isDestroyed()) then();
+  if (remove) remove();   // it's shrunk to nothing: nothing left to cover
+}
+
+/** Hook the warp to the main window's minimize / restore / close. */
+function warpOnShowHide(win) {
+  // see-through while minimized, so it comes back with the warp
+  win.on('minimize', () => win.setOpacity(0));
+  win.on('restore', () => { if (win.getOpacity() < 1) warpIn(win); });
+  // Alt+F4 / the taskbar's "close window": warp out first. (Quitting the app
+  // any other way, e.g. an update, closes it plainly.)
+  let warpedOut = false;
+  win.on('close', (e) => {
+    if (shuttingDown || warpedOut) return;
+    e.preventDefault();
+    warpOut(win, () => { warpedOut = true; win.close(); });
+  });
 }
 
 function showMainWindow() {
@@ -940,7 +1084,11 @@ ipcMain.handle('login-set', (_event, on) => setStartAtLogin(on === true));
 // Also sync, also from frame.js: only the main window gets the strip with the minimize button.
 const isMain = (event) => !!(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
 ipcMain.on('window-has-titlebar', (event) => { event.returnValue = isMain(event); });
-ipcMain.on('window-minimize', (event) => { if (isMain(event)) mainWindow.minimize(); });
+ipcMain.on('window-minimize', (event) => {
+  if (!isMain(event)) return;
+  const win = mainWindow;
+  warpOut(win, () => win.minimize());
+});
 
 // ── Desktop John (buddy.html) and his bubble (bubble.html) ──
 const fromBuddy = (event) => !!(buddyWindow && !buddyWindow.isDestroyed() && event.sender === buddyWindow.webContents);

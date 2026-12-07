@@ -415,11 +415,16 @@ h3 { font-size: 15px; }
    Two-layer buttons
    The face sits on top of a darker under-layer (a hard box-shadow with no
    blur). Hover lifts the face a little, press pushes it down onto the layer.
+   For depth: a hard drop shadow down-right (the panels' kind, no blur) that
+   grows on hover and tucks in on press, and a light line along the top of
+   the face (pressed: a dark one instead, so it looks pushed in).
    -------------------------------------------------------------------------- */
 .btn {
   --face: var(--paper);
   --under: var(--cream-dark);
   --text: var(--ink);
+  --drop: rgba(29, 58, 40, 0.22);          /* the drop shadow (panels use the same) */
+  --shine: rgba(255, 255, 255, 0.5);       /* light along the top of the face */
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -438,7 +443,10 @@ h3 { font-size: 15px; }
   text-decoration: none;
   cursor: pointer;
   user-select: none;
-  box-shadow: 0 var(--lift) 0 0 var(--under), 0 var(--lift) 0 3px var(--line);
+  box-shadow:
+    0 var(--lift) 0 0 var(--under), 0 var(--lift) 0 3px var(--line),
+    3px calc(var(--lift) + 3px) 0 3px var(--drop),
+    inset 0 2px 0 var(--shine);
   transform: translateY(0);
   transition: transform 80ms steps(2, end), box-shadow 80ms steps(2, end);
   margin-bottom: calc(var(--lift) + 3px);  /* reserve room for the under-layer */
@@ -446,12 +454,18 @@ h3 { font-size: 15px; }
 }
 .btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 calc(var(--lift) + 2px) 0 0 var(--under), 0 calc(var(--lift) + 2px) 0 3px var(--line);
+  box-shadow:
+    0 calc(var(--lift) + 2px) 0 0 var(--under), 0 calc(var(--lift) + 2px) 0 3px var(--line),
+    4px calc(var(--lift) + 6px) 0 3px var(--drop),
+    inset 0 2px 0 var(--shine);
 }
 .btn:active,
 .btn.is-pressed {
   transform: translateY(var(--lift));
-  box-shadow: 0 0 0 0 var(--under), 0 0 0 3px var(--line);
+  box-shadow:
+    0 0 0 0 var(--under), 0 0 0 3px var(--line),
+    1px 1px 0 3px var(--drop),
+    inset 0 2px 0 rgba(29, 58, 40, 0.18);
 }
 /* Hit area. The face moves up on hover and down on press, and the box moves
    with it, so a press near the top edge used to slide out from under the
@@ -485,8 +499,11 @@ h3 { font-size: 15px; }
   cursor: not-allowed;
   transform: none;
   /* hold the resting shadow too: otherwise hover/press still change it while
-     the face stays put, and the bottom of the button jumps up or down */
-  box-shadow: 0 var(--lift) 0 0 var(--under), 0 var(--lift) 0 3px var(--line);
+     the face stays put, and the bottom of the button jumps up or down.
+     Fainter drop, no shine: it's switched off. */
+  box-shadow:
+    0 var(--lift) 0 0 var(--under), 0 var(--lift) 0 3px var(--line),
+    3px calc(var(--lift) + 3px) 0 3px rgba(29, 58, 40, 0.1);
 }
 .btn:disabled::before,
 .btn.is-disabled::before { transform: none; }
